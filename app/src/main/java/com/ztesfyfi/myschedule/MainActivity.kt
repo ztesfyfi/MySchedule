@@ -39,9 +39,24 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import android.icu.util.ChineseCalendar
+import java.util.Date
 
 private data class Shift(val name: String, val start: String = "", val end: String = "", val color: Long)
 private val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
+private fun lunarLabel(date: LocalDate): String {
+    return runCatching {
+        val calendar = ChineseCalendar()
+        calendar.time = Date.from(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())
+        val month = calendar.get(java.util.Calendar.MONTH) + 1
+        val day = calendar.get(java.util.Calendar.DAY_OF_MONTH)
+        val leap = calendar.get(ChineseCalendar.IS_LEAP_MONTH) == 1
+        val months = listOf("正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月")
+        val days = listOf("初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十")
+        if (day == 1) (if (leap) "闰" else "") + months[month - 1] else days[day - 1]
+    }.getOrDefault("")
+}
+
 private fun shiftColor(name: String): Color = when {
     name.contains("休") -> Color(0xFF269866)
     name.contains("早") -> Color(0xFFF47D35)
@@ -96,6 +111,7 @@ private fun MyScheduleApp() {
     fun baseShift(date: LocalDate): String {
         if (cycle.isEmpty()) return "未排班"
         val offset = ChronoUnit.DAYS.between(anchor, date)
+        if (offset < 0 || offset >= cycleDaysLimit) return "未排班"
         val index = Math.floorMod(offset, cycle.size.toLong()).toInt()
         return cycle[index]
     }
@@ -134,7 +150,7 @@ private fun MyScheduleApp() {
                     modifier = Modifier.padding(padding), month = month, selected = selected,
                     shiftFor = { shownShift(it) }, onSelect = { selected = it },
                     onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
-                    onEdit = { showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }
+                    onEdit = { showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) }
                 )
                 1 -> ShiftScreen(Modifier.padding(padding), shiftNames, onAdd = { showAddShift = true })
                 2 -> SimpleScreen(Modifier.padding(padding), "排班提醒", "提醒功能将在后续版本加入。")
@@ -148,8 +164,25 @@ private fun MyScheduleApp() {
             title = { Text("设置循环班表") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("按顺序填写班次名称，用英文逗号分隔。最后一天结束后自动回到第一天。", fontSize = 13.sp, color = Color.Gray)
-                    OutlinedTextField(value = cycleDraft, onValueChange = { cycleDraft = it }, label = { Text("循环顺序") }, minLines = 3)
+                    Text("先点击下方候选班次，按顺序排列；点击已选班次可移除。", fontSize = 13.sp, color = Color.Gray)
+                    val selectedCycle = cycleDraft.split(",", "，", "\n").map { it.trim() }.filter { it.isNotEmpty() }
+                    Text("班次候选", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        shiftNames.forEach { name ->
+                            AssistChip(onClick = { cycleDraft = (selectedCycle + name).joinToString(",") }, label = { Text("+ $name") })
+                        }
+                    }
+                    Text("排列好的班表 · 点击移除", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    selectedCycle.forEachIndexed { index, name ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            cycleDraft = selectedCycle.filterIndexed { i, _ -> i != index }.joinToString(",")
+                        }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${index + 1}. $name")
+                            Spacer(Modifier.weight(1f))
+                            Text("移除", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        }
+                    }
+                    if (selectedCycle.isEmpty()) Text("还没有添加班次", color = Color.Gray, fontSize = 12.sp)
                     OutlinedTextField(
                         value = durationDraft,
                         onValueChange = { durationDraft = it.filter(Char::isDigit).take(5) },
@@ -219,7 +252,7 @@ private fun MyScheduleApp() {
 private fun CalendarScreen(
     modifier: Modifier, month: YearMonth, selected: LocalDate, shiftFor: (LocalDate) -> String,
     onSelect: (LocalDate) -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
-    onEdit: () -> Unit, onCycle: () -> Unit
+    onEdit: () -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String
 ) {
     val today = LocalDate.now()
     val days = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }
@@ -286,6 +319,7 @@ private fun CalendarScreen(
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("${date.dayOfMonth}", fontSize = 17.sp, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222))
+                                        Text(lunarFor(date), fontSize = 9.sp, color = Color(0xFF8A8A8A), maxLines = 1)
                                         Box(Modifier.fillMaxWidth().background(shiftColor(name), RoundedCornerShape(6.dp)).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
                                             Text(name, color = Color.White, fontSize = 10.sp, maxLines = 1)
                                         }
