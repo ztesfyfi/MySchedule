@@ -167,9 +167,13 @@ private fun MyScheduleApp() {
                     Text("先点击下方候选班次，按顺序排列；点击已选班次可移除。", fontSize = 13.sp, color = Color.Gray)
                     val selectedCycle = cycleDraft.split(",", "，", "\n").map { it.trim() }.filter { it.isNotEmpty() }
                     Text("班次候选", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        shiftNames.forEach { name ->
-                            AssistChip(onClick = { cycleDraft = (selectedCycle + name).joinToString(",") }, label = { Text("+ $name") })
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        shiftNames.chunked(3).forEach { group ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                group.forEach { name ->
+                                    AssistChip(onClick = { cycleDraft = (selectedCycle + name).joinToString(",") }, label = { Text("+ $name") })
+                                }
+                            }
                         }
                     }
                     Text("排列好的班表 · 点击移除", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -183,6 +187,16 @@ private fun MyScheduleApp() {
                         }
                     }
                     if (selectedCycle.isEmpty()) Text("还没有添加班次", color = Color.Gray, fontSize = 12.sp)
+                    Text("自动生成的排班预览（前14天）", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    (0 until 14).forEach { index ->
+                        val date = selected.plusDays(index.toLong())
+                        val shiftName = if (selectedCycle.isEmpty()) "未排班" else selectedCycle[index % selectedCycle.size]
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(date.toString(), fontSize = 12.sp, color = Color.Gray)
+                            Spacer(Modifier.weight(1f))
+                            Text(shiftName, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                     OutlinedTextField(
                         value = durationDraft,
                         onValueChange = { durationDraft = it.filter(Char::isDigit).take(5) },
