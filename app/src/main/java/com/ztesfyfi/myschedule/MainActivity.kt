@@ -1,0 +1,338 @@
+package com.ztesfyfi.myschedule
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+private data class Shift(val name: String, val start: String = "", val end: String = "", val color: Long)
+private val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
+private fun shiftColor(name: String): Color = when {
+    name.contains("休") -> Color(0xFF269866)
+    name.contains("早") -> Color(0xFFF47D35)
+    name.contains("中") -> Color(0xFFF2A000)
+    name.contains("夜") -> Color(0xFF205B94)
+    name.contains("出") -> Color(0xFF713C43)
+    else -> Color(0xFF777777)
+}
+private val defaultShifts = listOf(
+    Shift("休息", color = 0xFF269866),
+    Shift("早班", "07:00", "15:00", 0xFFF47D35),
+    Shift("中班", "15:00", "22:00", 0xFFF2A000),
+    Shift("夜班", "22:00", "07:00", 0xFF205B94),
+    Shift("出夜", color = 0xFF713C43)
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MyScheduleApp() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MyScheduleApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("myschedule", Context.MODE_PRIVATE) }
+    var shiftNames by remember { mutableStateOf(prefs.getString("shifts", "休息,早班,中班,夜班,出夜")!!.split(",").filter { it.isNotBlank() }) }
+    var cycle by remember { mutableStateOf(prefs.getString("cycle", "早班,早班,中班,中班,夜班,夜班,出夜,休息,休息,休息")!!.split(",").filter { it.isNotBlank() }) }
+    var anchor by remember { mutableStateOf(runCatching { LocalDate.parse(prefs.getString("anchor", LocalDate.now().toString())) }.getOrDefault(LocalDate.now())) }
+    var overrides by remember { mutableStateOf(runCatching {
+        val obj = JSONObject(prefs.getString("overrides", "{}")!!)
+        buildMap { obj.keys().forEach { put(it, obj.getString(it)) } }
+    }.getOrDefault(emptyMap())) }
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selected by remember { mutableStateOf(LocalDate.now()) }
+    var tab by remember { mutableIntStateOf(0) }
+    var showCycle by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    var showAddShift by remember { mutableStateOf(false) }
+    var cycleDraft by remember { mutableStateOf(cycle.joinToString(",")) }
+    var shiftDraft by remember { mutableStateOf("") }
+
+    fun saveCycle(newCycle: List<String>, newAnchor: LocalDate) {
+        cycle = newCycle
+        anchor = newAnchor
+        prefs.edit().putString("cycle", newCycle.joinToString(",")).putString("anchor", newAnchor.toString()).apply()
+    }
+    fun baseShift(date: LocalDate): String {
+        if (cycle.isEmpty()) return "未排班"
+        val offset = ChronoUnit.DAYS.between(anchor, date)
+        val index = Math.floorMod(offset, cycle.size.toLong()).toInt()
+        return cycle[index]
+    }
+    fun shownShift(date: LocalDate) = overrides[date.toString()] ?: baseShift(date)
+    fun saveOverrides(map: Map<String, String>) {
+        overrides = map
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString("overrides", obj.toString()).apply()
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF269D7B), secondary = Color(0xFFF2A000), background = Color(0xFFF5F5F5))) {
+        Scaffold(
+            containerColor = Color(0xFFF5F5F5),
+            topBar = {
+                if (tab == 0) TopAppBar(
+                    title = { Text("我的排班", fontWeight = FontWeight.Bold) },
+                    actions = {
+                        IconButton(onClick = { cycleDraft = cycle.joinToString(","); showCycle = true }) { Icon(Icons.Default.Tune, "排班设置") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5))
+                ) else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "我的")[tab]) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5)))
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Color.White) {
+                    val items = listOf("排班", "班次", "提醒", "统计", "我的")
+                    val icons = listOf(Icons.Default.Home, Icons.Default.EventNote, Icons.Default.Notifications, Icons.Default.QueryStats, Icons.Default.Settings)
+                    items.forEachIndexed { i, label ->
+                        NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icons[i], label) }, label = { Text(label) })
+                    }
+                }
+            }
+        ) { padding ->
+            when (tab) {
+                0 -> CalendarScreen(
+                    modifier = Modifier.padding(padding), month = month, selected = selected,
+                    shiftFor = { shownShift(it) }, onSelect = { selected = it },
+                    onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
+                    onEdit = { showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }
+                )
+                1 -> ShiftScreen(Modifier.padding(padding), shiftNames, onAdd = { showAddShift = true })
+                2 -> SimpleScreen(Modifier.padding(padding), "排班提醒", "提醒功能将在后续版本加入。")
+                3 -> StatsScreen(Modifier.padding(padding), month, cycle, overrides, ::baseShift)
+                else -> SimpleScreen(Modifier.padding(padding), "我的", "我的排班 · 1.0.0-beta1\n数据保存在本机，无需注册账号。")
+            }
+        }
+
+        if (showCycle) AlertDialog(
+            onDismissRequest = { showCycle = false },
+            title = { Text("设置循环班表") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("按顺序填写班次名称，用英文逗号分隔。最后一天结束后自动回到第一天。", fontSize = 13.sp, color = Color.Gray)
+                    OutlinedTextField(value = cycleDraft, onValueChange = { cycleDraft = it }, label = { Text("循环顺序") }, minLines = 3)
+                    Text("当前起点：${anchor}（第1个班次）", fontSize = 12.sp, color = Color.Gray)
+                    Text("提示：将日历选中日期设为新起点，可从该日重新开始循环。", fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val list = cycleDraft.split(",", "，", "\n").map { it.trim() }.filter { it.isNotEmpty() }
+                if (list.isNotEmpty()) {
+                    saveCycle(list, selected)
+                    showCycle = false
+                }
+            }) { Text("保存并以选中日期为起点") } },
+            dismissButton = { TextButton(onClick = { showCycle = false }) { Text("取消") } }
+        )
+
+        if (showEdit) AlertDialog(
+            onDismissRequest = { showEdit = false },
+            title = { Text("${selected} · 调整班次") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("选择的新班次只覆盖这一天，不会改变后续循环。", fontSize = 13.sp, color = Color.Gray)
+                    shiftNames.forEach { name ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            saveOverrides(overrides + (selected.toString() to name))
+                            showEdit = false
+                        }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(12.dp).background(shiftColor(name), RoundedCornerShape(50)))
+                            Spacer(Modifier.width(10.dp))
+                            Text(name)
+                            Spacer(Modifier.weight(1f))
+                            if (shownShift(selected) == name) Text("当前", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(onClick = {
+                        saveOverrides(overrides - selected.toString())
+                        showEdit = false
+                    }) { Text("恢复循环自动排班") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showEdit = false }) { Text("完成") } }
+        )
+
+        if (showAddShift) AlertDialog(
+            onDismissRequest = { showAddShift = false },
+            title = { Text("新增班次") },
+            text = { OutlinedTextField(value = shiftDraft, onValueChange = { shiftDraft = it }, label = { Text("班次名称") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = {
+                val name = shiftDraft.trim()
+                if (name.isNotEmpty() && name !in shiftNames) {
+                    shiftNames = shiftNames + name
+                    prefs.edit().putString("shifts", shiftNames.joinToString(",")).apply()
+                }
+                shiftDraft = ""; showAddShift = false
+            }) { Text("添加") } },
+            dismissButton = { TextButton(onClick = { showAddShift = false }) { Text("取消") } }
+        )
+    }
+}
+
+@Composable
+private fun CalendarScreen(
+    modifier: Modifier, month: YearMonth, selected: LocalDate, shiftFor: (LocalDate) -> String,
+    onSelect: (LocalDate) -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
+    onEdit: () -> Unit, onCycle: () -> Unit
+) {
+    val today = LocalDate.now()
+    val days = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }
+    val offset = month.atDay(1).dayOfWeek.value % 7
+    val cells: List<LocalDate?> = List(offset) { null } + days
+    val rows = cells.chunked(7).map { it + List(7 - it.size) { null } }
+    val counts = listOf("休息", "早班", "中班", "夜班", "出夜").map { name -> name to days.count { shiftFor(it) == name } }
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${month.year}年${month.monthValue}月", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = onCycle) { Icon(Icons.Default.EditCalendar, "设置循环") }
+                IconButton(onClick = onEdit) { Icon(Icons.Default.Tune, "调整班次") }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            counts.forEach { (name, count) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.background(shiftColor(name), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text(name, color = Color.White, fontSize = 11.sp)
+                    }
+                    Text("${count}次", color = Color.Gray, fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(4.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("日", "一", "二", "三", "四", "五", "六").forEach {
+                        Text("周$it", Modifier.weight(1f).padding(vertical = 10.dp), textAlign = TextAlign.Center, color = Color.Gray, fontSize = 12.sp)
+                    }
+                }
+                rows.forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { date ->
+                            Box(Modifier.weight(1f).height(83.dp).padding(2.dp)) {
+                                if (date != null) {
+                                    val name = shiftFor(date)
+                                    val chosen = date == selected
+                                    Column(
+                                        Modifier.fillMaxSize()
+                                            .background(if (chosen) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(9.dp))
+                                            .clickable { onSelect(date) }
+                                            .padding(4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("${date.dayOfMonth}", fontSize = 17.sp, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222))
+                                        Box(Modifier.fillMaxWidth().background(shiftColor(name), RoundedCornerShape(6.dp)).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                            Text(name, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                                        }
+                                    }
+                                    if (chosen) Box(Modifier.fillMaxSize().background(Color.Transparent, RoundedCornerShape(9.dp)))
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onPrev) { Icon(Icons.Default.ChevronLeft, null); Text("上个月") }
+                    TextButton(onClick = onNext) { Text("下个月"); Icon(Icons.Default.ChevronRight, null) }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("${selected} 班次", color = Color.Gray, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Box(Modifier.fillMaxWidth().height(86.dp), contentAlignment = Alignment.Center) {
+                val name = shiftFor(selected)
+                Box(Modifier.background(shiftColor(name), RoundedCornerShape(8.dp)).padding(horizontal = 18.dp, vertical = 9.dp)) {
+                    Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("调整这一天") }
+            Button(onClick = onCycle, modifier = Modifier.weight(1f)) { Text("设置循环班表") }
+        }
+    }
+}
+
+@Composable
+private fun ShiftScreen(modifier: Modifier, shifts: List<String>, onAdd: () -> Unit) {
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Text("我的班次", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("可先建立常用班次，再将它们编入循环班表。", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
+        shifts.forEach { name ->
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(14.dp).background(shiftColor(name), RoundedCornerShape(50)))
+                    Spacer(Modifier.width(12.dp))
+                    Text(name, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Text("新增班次") }
+    }
+}
+
+@Composable
+private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String>, overrides: Map<String, String>, baseShift: (LocalDate) -> String) {
+    val counts = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }.groupingBy { date -> overrides[date.toString()] ?: baseShift(date) }.eachCount()
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Text("${month.year}年${month.monthValue}月统计", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        counts.toList().sortedByDescending { it.second }.forEach { (name, count) ->
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).background(shiftColor(name), RoundedCornerShape(50)))
+                    Text(name, Modifier.weight(1f).padding(start = 12.dp))
+                    Text("$count 天", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text("循环长度：${cycle.size} 天", color = Color.Gray, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun SimpleScreen(modifier: Modifier, title: String, message: String) {
+    Column(modifier.fillMaxSize().padding(20.dp)) {
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text(message, color = Color.Gray, lineHeight = 24.sp)
+    }
+}
