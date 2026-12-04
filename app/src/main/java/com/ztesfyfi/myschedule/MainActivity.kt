@@ -192,11 +192,13 @@ private fun MyScheduleApp() {
                                     .padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp)
                             ) {
                                 Text("${index + 1}. $name", color = shiftColor(name), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                IconButton(
-                                    onClick = { cycleDraft = selectedCycle.filterIndexed { i, _ -> i != index }.joinToString(",") },
-                                    modifier = Modifier.align(Alignment.TopEnd).size(20.dp).offset(x = 5.dp, y = (-5).dp)
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).size(18.dp).offset(x = 5.dp, y = (-5).dp)
+                                        .background(Color.White, RoundedCornerShape(50))
+                                        .clickable { cycleDraft = selectedCycle.filterIndexed { i, _ -> i != index }.joinToString(",") },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "删除班次", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.Close, contentDescription = "删除班次", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(13.dp))
                                 }
                             }
                         }
