@@ -338,7 +338,7 @@ private fun CalendarScreen(
                 rows.forEach { week ->
                     Row(Modifier.fillMaxWidth()) {
                         week.forEach { date ->
-                            Box(Modifier.weight(1f).height(83.dp).padding(2.dp)) {
+                            Box(Modifier.weight(1f).height(65.dp).padding(2.dp)) {
                                 if (date != null) {
                                     val name = shiftFor(date)
                                     val chosen = date == selected
@@ -346,14 +346,27 @@ private fun CalendarScreen(
                                         Modifier.fillMaxSize()
                                             .background(if (chosen) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(9.dp))
                                             .clickable { onSelect(date) }
-                                            .padding(4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                            .padding(horizontal = 3.dp, vertical = 2.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("${date.dayOfMonth}", fontSize = 17.sp, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222))
-                                        Text(lunarFor(date), fontSize = 9.sp, color = Color(0xFF8A8A8A), maxLines = 1)
-                                        Box(Modifier.fillMaxWidth().heightIn(min = 25.dp).background(shiftColor(name), RoundedCornerShape(6.dp)).padding(horizontal = 2.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-                                            Text(name, color = Color.White, fontSize = 9.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 10.sp)
+                                        Row(
+                                            Modifier.fillMaxWidth().height(30.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${date.dayOfMonth}", fontSize = 16.sp, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222))
+                                            Spacer(Modifier.width(4.dp))
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                lunarFor(date).take(3).forEach { ch ->
+                                                    Text(ch.toString(), fontSize = 7.sp, lineHeight = 8.sp, color = Color(0xFF8A8A8A), maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                        Box(Modifier.fillMaxWidth().heightIn(min = 21.dp).background(shiftColor(name), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                            Text(name, color = Color.White, fontSize = 8.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 9.sp)
                                         }
                                     }
                                     if (chosen) Box(Modifier.fillMaxSize().background(Color.Transparent, RoundedCornerShape(9.dp)))
