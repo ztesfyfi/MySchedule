@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Home
@@ -80,7 +83,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun MyScheduleApp() {
     val context = LocalContext.current
@@ -176,14 +179,26 @@ private fun MyScheduleApp() {
                             }
                         }
                     }
-                    Text("排列好的班表 · 点击移除", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    selectedCycle.forEachIndexed { index, name ->
-                        Row(Modifier.fillMaxWidth().clickable {
-                            cycleDraft = selectedCycle.filterIndexed { i, _ -> i != index }.joinToString(",")
-                        }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${index + 1}. $name")
-                            Spacer(Modifier.weight(1f))
-                            Text("移除", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text("排列好的班表 · 点击右上角 × 删除", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        selectedCycle.forEachIndexed { index, name ->
+                            Box(
+                                Modifier.background(Color.White, RoundedCornerShape(10.dp))
+                                    .border(1.dp, shiftColor(name).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                    .padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp)
+                            ) {
+                                Text("${index + 1}. $name", color = shiftColor(name), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                IconButton(
+                                    onClick = { cycleDraft = selectedCycle.filterIndexed { i, _ -> i != index }.joinToString(",") },
+                                    modifier = Modifier.align(Alignment.TopEnd).size(20.dp).offset(x = 5.dp, y = (-5).dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "删除班次", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
+                                }
+                            }
                         }
                     }
                     if (selectedCycle.isEmpty()) Text("还没有添加班次", color = Color.Gray, fontSize = 12.sp)
@@ -334,8 +349,8 @@ private fun CalendarScreen(
                                     ) {
                                         Text("${date.dayOfMonth}", fontSize = 17.sp, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222))
                                         Text(lunarFor(date), fontSize = 9.sp, color = Color(0xFF8A8A8A), maxLines = 1)
-                                        Box(Modifier.fillMaxWidth().background(shiftColor(name), RoundedCornerShape(6.dp)).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
-                                            Text(name, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                                        Box(Modifier.fillMaxWidth().heightIn(min = 25.dp).background(shiftColor(name), RoundedCornerShape(6.dp)).padding(horizontal = 2.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+                                            Text(name, color = Color.White, fontSize = 9.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 10.sp)
                                         }
                                     }
                                     if (chosen) Box(Modifier.fillMaxSize().background(Color.Transparent, RoundedCornerShape(9.dp)))
