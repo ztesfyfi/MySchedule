@@ -82,6 +82,8 @@ private fun MyScheduleApp() {
     var showEdit by remember { mutableStateOf(false) }
     var showAddShift by remember { mutableStateOf(false) }
     var cycleDraft by remember { mutableStateOf(cycle.joinToString(",")) }
+    var cycleDaysLimit by remember { mutableIntStateOf(prefs.getInt("cycleDaysLimit", 365).coerceIn(1, 36500)) }
+    var durationDraft by remember { mutableStateOf(cycleDaysLimit.toString()) }
     var shiftDraft by remember { mutableStateOf("") }
 
     fun saveCycle(newCycle: List<String>, newAnchor: LocalDate) {
@@ -146,6 +148,13 @@ private fun MyScheduleApp() {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("按顺序填写班次名称，用英文逗号分隔。最后一天结束后自动回到第一天。", fontSize = 13.sp, color = Color.Gray)
                     OutlinedTextField(value = cycleDraft, onValueChange = { cycleDraft = it }, label = { Text("循环顺序") }, minLines = 3)
+                    OutlinedTextField(
+                        value = durationDraft,
+                        onValueChange = { durationDraft = it.filter(Char::isDigit).take(5) },
+                        label = { Text("排班持续天数") },
+                        supportingText = { Text("最多 36500 天；到期后显示“未排班”") },
+                        singleLine = true
+                    )
                     Text("当前起点：${anchor}（第1个班次）", fontSize = 12.sp, color = Color.Gray)
                     Text("提示：将日历选中日期设为新起点，可从该日重新开始循环。", fontSize = 12.sp)
                 }
