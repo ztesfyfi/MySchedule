@@ -281,7 +281,7 @@ private fun MyScheduleApp() {
                             saveOverrides(overrides + (selected.toString() to name))
                             showEdit = false
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(12.dp).background(shiftColor(name, customColors), RoundedCornerShape(50)))
+                            Box(Modifier.size(12.dp).background(shiftColor(name, shiftColors), RoundedCornerShape(50)))
                             Spacer(Modifier.width(10.dp))
                             Text(name)
                             Spacer(Modifier.weight(1f))
