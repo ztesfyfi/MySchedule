@@ -61,7 +61,7 @@ private fun lunarLabel(date: LocalDate): String {
     }.getOrDefault("")
 }
 
-private fun shiftColor(name: String, custom: Map<String, Long> = emptyMap()): Color = custom[name]?.let { Color(it) } ?: when {
+private fun shiftColor(name: String, custom: Map<String, Long> = emptyMap()): Color = custom[name]?.let { Color(it.toInt()) } ?: when {
     name.contains("休") -> Color(0xFF269866)
     name.contains("早") -> Color(0xFFF47D35)
     name.contains("中") -> Color(0xFFF2A000)
@@ -177,6 +177,9 @@ private fun MyScheduleApp() {
                         showAddShift = true
                     },
                     onDelete = { name ->
+                        if (shiftNames.size <= 1) {
+                            // Keep at least one selectable shift.
+                        } else {
                         shiftNames = shiftNames.filterNot { it == name }
                         cycle = cycle.filterNot { it == name }
                         overrides = overrides.filterValues { it != name }
@@ -185,10 +188,11 @@ private fun MyScheduleApp() {
                         overrides.forEach { (k, v) -> obj.put(k, v) }
                         prefs.edit().putString("shifts", shiftNames.joinToString(","))
                             .putString("cycle", cycle.joinToString(",")).putString("overrides", obj.toString()).apply()
+                        }
                     }
                 )
                 2 -> SimpleScreen(Modifier.padding(padding), "排班提醒", "提醒功能将在后续版本加入。")
-                3 -> StatsScreen(Modifier.padding(padding), month, cycle, overrides, ::baseShift)
+                3 -> StatsScreen(Modifier.padding(padding), month, cycle, overrides, ::baseShift, shiftColors)
                 else -> SimpleScreen(Modifier.padding(padding), "我的", "我的排班 · 1.0.0-beta1\n数据保存在本机，无需注册账号。")
             }
         }
@@ -222,7 +226,7 @@ private fun MyScheduleApp() {
                                     .border(1.dp, shiftColor(name, customColors).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                     .padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp)
                             ) {
-                                Text("${index + 1}. $name", color = shiftColor(name), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text("${index + 1}. $name", color = shiftColor(name, customColors), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 Box(
                                     Modifier.align(Alignment.TopEnd).size(18.dp).offset(x = 5.dp, y = (-5).dp)
                                         .background(Color.White, RoundedCornerShape(50))
