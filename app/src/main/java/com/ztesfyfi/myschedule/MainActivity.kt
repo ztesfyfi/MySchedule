@@ -107,7 +107,7 @@ private fun MyScheduleApp() {
     var durationDraft by remember { mutableStateOf(cycleDaysLimit.toString()) }
     var shiftDraft by remember { mutableStateOf("") }
     var editingShift by remember { mutableStateOf<String?>(null) }
-    var shiftColorDraft by remember { mutableLongStateOf(palette.first()) }
+    var shiftColorDraft by remember { mutableStateOf(palette.first()) }
     var shiftColors by remember { mutableStateOf(runCatching {
         val obj = JSONObject(prefs.getString("shiftColors", "{}")!!)
         buildMap { obj.keys().forEach { put(it, obj.getLong(it)) } }
@@ -306,7 +306,7 @@ private fun MyScheduleApp() {
                     Text("选择颜色", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         palette.forEach { color ->
-                            Box(Modifier.size(30.dp).background(Color(color), RoundedCornerShape(50))
+                            Box(Modifier.size(30.dp).background(Color(color.toInt()), RoundedCornerShape(50))
                                 .border(if (shiftColorDraft == color) 3.dp else 1.dp, Color.DarkGray, RoundedCornerShape(50))
                                 .clickable { shiftColorDraft = color })
                         }
@@ -462,7 +462,7 @@ private fun ShiftScreen(modifier: Modifier, shifts: List<String>, customColors: 
         shifts.forEach { name ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(14.dp).background(shiftColor(name), RoundedCornerShape(50)))
+                    Box(Modifier.size(14.dp).background(shiftColor(name, customColors), RoundedCornerShape(50)))
                     Spacer(Modifier.width(12.dp))
                     Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { onEdit(name) }) { Text("编辑") }
