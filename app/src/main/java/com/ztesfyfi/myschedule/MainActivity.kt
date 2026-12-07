@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -201,35 +203,35 @@ private fun MyScheduleApp() {
             onDismissRequest = { showCycle = false },
             title = { Text("设置循环班表") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("先点击下方候选班次，按顺序排列；点击已选班次可移除。", fontSize = 13.sp, color = Color.Gray)
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("先点击下方候选班次，按顺序排列；点击已选班次可移除。", fontSize = 12.sp, color = Color.Gray)
                     val selectedCycle = cycleDraft.split(",", "，", "\n").map { it.trim() }.filter { it.isNotEmpty() }
                     Text("班次候选", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         shiftNames.chunked(3).forEach { group ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 group.forEach { name ->
-                                    AssistChip(onClick = { cycleDraft = (selectedCycle + name).joinToString(",") }, label = { Text("+ $name") })
+                                    AssistChip(onClick = { cycleDraft = (selectedCycle + name).joinToString(",") }, colors = AssistChipDefaults.assistChipColors(containerColor = shiftColor(name, shiftColors).copy(alpha = 0.14f), labelColor = shiftColor(name, shiftColors)), label = { Text("+ $name") })
                                 }
                             }
                         }
                     }
                     Text("排列好的班表 · 点击右上角 × 删除", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         selectedCycle.forEachIndexed { index, name ->
                             Box(
-                                Modifier.background(Color.White, RoundedCornerShape(10.dp))
-                                    .border(1.dp, shiftColor(name, shiftColors).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                Modifier.background(shiftColor(name, shiftColors).copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                    .border(1.dp, shiftColor(name, shiftColors).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                                     .padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp)
                             ) {
                                 Text("${index + 1}. $name", color = shiftColor(name, shiftColors), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 Box(
                                     Modifier.align(Alignment.TopEnd).size(18.dp).offset(x = 5.dp, y = (-5).dp)
-                                        .background(Color.White, RoundedCornerShape(50))
+                                        .background(shiftColor(name, shiftColors).copy(alpha = 0.22f), RoundedCornerShape(50))
                                         .clickable { cycleDraft = selectedCycle.filterIndexed { i, _ -> i != index }.joinToString(",") },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -239,16 +241,6 @@ private fun MyScheduleApp() {
                         }
                     }
                     if (selectedCycle.isEmpty()) Text("还没有添加班次", color = Color.Gray, fontSize = 12.sp)
-                    Text("自动生成的排班预览（前14天）", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    (0 until 14).forEach { index ->
-                        val date = selected.plusDays(index.toLong())
-                        val shiftName = if (selectedCycle.isEmpty()) "未排班" else selectedCycle[index % selectedCycle.size]
-                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(date.toString(), fontSize = 12.sp, color = Color.Gray)
-                            Spacer(Modifier.weight(1f))
-                            Text(shiftName, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
                     OutlinedTextField(
                         value = durationDraft,
                         onValueChange = { durationDraft = it.filter(Char::isDigit).take(5) },
@@ -349,7 +341,7 @@ private fun CalendarScreen(
     val rows = cells.chunked(7).map { it + List(7 - it.size) { null } }
     val counts = listOf("休息", "早班", "中班", "夜班", "出夜").map { name -> name to days.count { shiftFor(it) == name } }
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("${month.year}年${month.monthValue}月", fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = onCycle) { Icon(Icons.Default.EditCalendar, "设置循环") }
@@ -359,14 +351,14 @@ private fun CalendarScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             counts.forEach { (name, count) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                    Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(16.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) {
                         Text(name, color = Color.White, fontSize = 11.sp)
                     }
                     Text("${count}次", color = Color.Gray, fontSize = 11.sp)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(5.dp))
         Card(
             modifier = Modifier.pointerInput(month) {
                 var totalDrag = 0f
@@ -437,17 +429,17 @@ private fun CalendarScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         Text("${selected} 班次", color = Color.Gray, fontSize = 13.sp)
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Box(Modifier.fillMaxWidth().height(86.dp), contentAlignment = Alignment.Center) {
+        Card(Modifier.fillMaxWidth().padding(top = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
                 val name = shiftFor(selected)
                 Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(8.dp)).padding(horizontal = 18.dp, vertical = 9.dp)) {
                     Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("调整这一天") }
             Button(onClick = onCycle, modifier = Modifier.weight(1f)) { Text("设置循环班表") }
         }
