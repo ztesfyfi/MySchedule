@@ -178,7 +178,7 @@ private fun MyScheduleApp() {
                     },
                     onDelete = { name ->
                         if (shiftNames.size <= 1) {
-                            // Keep at least one selectable shift.
+                            android.widget.Toast.makeText(context, "至少保留一个班次", android.widget.Toast.LENGTH_SHORT).show()
                         } else {
                         shiftNames = shiftNames.filterNot { it == name }
                         cycle = cycle.filterNot { it == name }
@@ -281,7 +281,7 @@ private fun MyScheduleApp() {
                             saveOverrides(overrides + (selected.toString() to name))
                             showEdit = false
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(12.dp).background(shiftColor(name), RoundedCornerShape(50)))
+                            Box(Modifier.size(12.dp).background(shiftColor(name, customColors), RoundedCornerShape(50)))
                             Spacer(Modifier.width(10.dp))
                             Text(name)
                             Spacer(Modifier.weight(1f))
@@ -359,7 +359,7 @@ private fun CalendarScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             counts.forEach { (name, count) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.background(shiftColor(name), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                    Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
                         Text(name, color = Color.White, fontSize = 11.sp)
                     }
                     Text("${count}次", color = Color.Gray, fontSize = 11.sp)
@@ -421,7 +421,7 @@ private fun CalendarScreen(
                                                 }
                                             }
                                         }
-                                        Box(Modifier.fillMaxWidth().heightIn(min = 21.dp).background(shiftColor(name), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.fillMaxWidth().heightIn(min = 21.dp).background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
                                             Text(name, color = Color.White, fontSize = 8.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 9.sp)
                                         }
                                     }
@@ -442,7 +442,7 @@ private fun CalendarScreen(
         Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Box(Modifier.fillMaxWidth().height(86.dp), contentAlignment = Alignment.Center) {
                 val name = shiftFor(selected)
-                Box(Modifier.background(shiftColor(name), RoundedCornerShape(8.dp)).padding(horizontal = 18.dp, vertical = 9.dp)) {
+                Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(8.dp)).padding(horizontal = 18.dp, vertical = 9.dp)) {
                     Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 }
             }
@@ -483,7 +483,7 @@ private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String
         counts.toList().sortedByDescending { it.second }.forEach { (name, count) ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(shiftColor(name), RoundedCornerShape(50)))
+                    Box(Modifier.size(12.dp).background(shiftColor(name, customColors), RoundedCornerShape(50)))
                     Text(name, Modifier.weight(1f).padding(start = 12.dp))
                     Text("$count 天", fontWeight = FontWeight.Bold)
                 }
