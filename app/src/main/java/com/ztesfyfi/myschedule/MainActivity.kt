@@ -61,7 +61,7 @@ private fun lunarLabel(date: LocalDate): String {
     }.getOrDefault("")
 }
 
-private fun shiftColor(name: String): Color = when {
+private fun shiftColor(name: String, custom: Map<String, Long> = emptyMap()): Color = custom[name]?.let { Color(it) } ?: when {
     name.contains("休") -> Color(0xFF269866)
     name.contains("早") -> Color(0xFFF47D35)
     name.contains("中") -> Color(0xFFF2A000)
@@ -106,6 +106,18 @@ private fun MyScheduleApp() {
     var cycleDaysLimit by remember { mutableIntStateOf(prefs.getInt("cycleDaysLimit", 365).coerceIn(1, 36500)) }
     var durationDraft by remember { mutableStateOf(cycleDaysLimit.toString()) }
     var shiftDraft by remember { mutableStateOf("") }
+    var editingShift by remember { mutableStateOf<String?>(null) }
+    var shiftColorDraft by remember { mutableLongStateOf(palette.first()) }
+    var shiftColors by remember { mutableStateOf(runCatching {
+        val obj = JSONObject(prefs.getString("shiftColors", "{}")!!)
+        buildMap { obj.keys().forEach { put(it, obj.getLong(it)) } }
+    }.getOrDefault(emptyMap())) }
+    fun persistShiftColors(map: Map<String, Long>) {
+        shiftColors = map
+        val obj = JSONObject()
+        map.forEach { (name, color) -> obj.put(name, color) }
+        prefs.edit().putString("shiftColors", obj.toString()).apply()
+    }
 
     fun saveCycle(newCycle: List<String>, newAnchor: LocalDate) {
         cycle = newCycle
@@ -154,9 +166,27 @@ private fun MyScheduleApp() {
                     modifier = Modifier.padding(padding), month = month, selected = selected,
                     shiftFor = { shownShift(it) }, onSelect = { selected = it },
                     onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
-                    onEdit = { showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) }
+                    onEdit = { showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) },
+                    customColors = shiftColors
                 )
-                1 -> ShiftScreen(Modifier.padding(padding), shiftNames, onAdd = { showAddShift = true })
+                1 -> ShiftScreen(Modifier.padding(padding), shiftNames, shiftColors,
+                    onAdd = { editingShift = null; shiftDraft = ""; shiftColorDraft = palette.first(); showAddShift = true },
+                    onEdit = { name ->
+                        editingShift = name; shiftDraft = name
+                        shiftColorDraft = shiftColors[name] ?: defaultShifts.firstOrNull { it.name == name }?.color ?: 0xFF777777
+                        showAddShift = true
+                    },
+                    onDelete = { name ->
+                        shiftNames = shiftNames.filterNot { it == name }
+                        cycle = cycle.filterNot { it == name }
+                        overrides = overrides.filterValues { it != name }
+                        persistShiftColors(shiftColors - name)
+                        val obj = JSONObject()
+                        overrides.forEach { (k, v) -> obj.put(k, v) }
+                        prefs.edit().putString("shifts", shiftNames.joinToString(","))
+                            .putString("cycle", cycle.joinToString(",")).putString("overrides", obj.toString()).apply()
+                    }
+                )
                 2 -> SimpleScreen(Modifier.padding(padding), "排班提醒", "提醒功能将在后续版本加入。")
                 3 -> StatsScreen(Modifier.padding(padding), month, cycle, overrides, ::baseShift)
                 else -> SimpleScreen(Modifier.padding(padding), "我的", "我的排班 · 1.0.0-beta1\n数据保存在本机，无需注册账号。")
@@ -189,7 +219,7 @@ private fun MyScheduleApp() {
                         selectedCycle.forEachIndexed { index, name ->
                             Box(
                                 Modifier.background(Color.White, RoundedCornerShape(10.dp))
-                                    .border(1.dp, shiftColor(name).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                    .border(1.dp, shiftColor(name, customColors).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                     .padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp)
                             ) {
                                 Text("${index + 1}. $name", color = shiftColor(name), fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -264,25 +294,47 @@ private fun MyScheduleApp() {
         )
 
         if (showAddShift) AlertDialog(
-            onDismissRequest = { showAddShift = false },
-            title = { Text("新增班次") },
-            text = { OutlinedTextField(value = shiftDraft, onValueChange = { shiftDraft = it }, label = { Text("班次名称") }, singleLine = true) },
+            onDismissRequest = { showAddShift = false; editingShift = null },
+            title = { Text(if (editingShift == null) "新增班次" else "编辑班次") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(value = shiftDraft, onValueChange = { shiftDraft = it }, label = { Text("班次名称") }, singleLine = true)
+                    Text("选择颜色", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        palette.forEach { color ->
+                            Box(Modifier.size(30.dp).background(Color(color), RoundedCornerShape(50))
+                                .border(if (shiftColorDraft == color) 3.dp else 1.dp, Color.DarkGray, RoundedCornerShape(50))
+                                .clickable { shiftColorDraft = color })
+                        }
+                    }
+                }
+            },
             confirmButton = { TextButton(onClick = {
                 val name = shiftDraft.trim()
-                if (name.isNotEmpty() && name !in shiftNames) {
-                    shiftNames = shiftNames + name
+                val oldName = editingShift
+                if (name.isNotEmpty() && (name !in shiftNames || name == oldName)) {
+                    if (oldName == null) shiftNames = shiftNames + name
+                    else if (oldName != name) {
+                        shiftNames = shiftNames.map { if (it == oldName) name else it }
+                        cycle = cycle.map { if (it == oldName) name else it }
+                        overrides = overrides.mapValues { if (it.value == oldName) name else it.value }
+                        val obj = JSONObject()
+                        overrides.forEach { (k, v) -> obj.put(k, v) }
+                        prefs.edit().putString("cycle", cycle.joinToString(",")).putString("overrides", obj.toString()).apply()
+                    }
+                    persistShiftColors((shiftColors - (oldName ?: name)) + (name to shiftColorDraft))
                     prefs.edit().putString("shifts", shiftNames.joinToString(",")).apply()
+                    showAddShift = false; editingShift = null; shiftDraft = ""
                 }
-                shiftDraft = ""; showAddShift = false
-            }) { Text("添加") } },
-            dismissButton = { TextButton(onClick = { showAddShift = false }) { Text("取消") } }
+            }) { Text(if (editingShift == null) "添加" else "保存修改") } },
+            dismissButton = { TextButton(onClick = { showAddShift = false; editingShift = null }) { Text("取消") } }
         )
     }
 }
 
 @Composable
 private fun CalendarScreen(
-    modifier: Modifier, month: YearMonth, selected: LocalDate, shiftFor: (LocalDate) -> String,
+    modifier: Modifier, month: YearMonth, selected: LocalDate, shiftFor: (LocalDate) -> String, customColors: Map<String, Long>,
     onSelect: (LocalDate) -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
     onEdit: () -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String
 ) {
@@ -399,7 +451,7 @@ private fun CalendarScreen(
 }
 
 @Composable
-private fun ShiftScreen(modifier: Modifier, shifts: List<String>, onAdd: () -> Unit) {
+private fun ShiftScreen(modifier: Modifier, shifts: List<String>, customColors: Map<String, Long>, onAdd: () -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("我的班次", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("可先建立常用班次，再将它们编入循环班表。", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
@@ -408,7 +460,9 @@ private fun ShiftScreen(modifier: Modifier, shifts: List<String>, onAdd: () -> U
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(14.dp).background(shiftColor(name), RoundedCornerShape(50)))
                     Spacer(Modifier.width(12.dp))
-                    Text(name, fontWeight = FontWeight.Medium)
+                    Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onEdit(name) }) { Text("编辑") }
+                    TextButton(onClick = { onDelete(name) }) { Text("删除", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -417,7 +471,7 @@ private fun ShiftScreen(modifier: Modifier, shifts: List<String>, onAdd: () -> U
 }
 
 @Composable
-private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String>, overrides: Map<String, String>, baseShift: (LocalDate) -> String) {
+private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String>, overrides: Map<String, String>, baseShift: (LocalDate) -> String, customColors: Map<String, Long> = emptyMap()) {
     val counts = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }.groupingBy { date -> overrides[date.toString()] ?: baseShift(date) }.eachCount()
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("${month.year}年${month.monthValue}月统计", fontSize = 22.sp, fontWeight = FontWeight.Bold)
