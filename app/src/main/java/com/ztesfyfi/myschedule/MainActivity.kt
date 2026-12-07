@@ -223,10 +223,10 @@ private fun MyScheduleApp() {
                         selectedCycle.forEachIndexed { index, name ->
                             Box(
                                 Modifier.background(Color.White, RoundedCornerShape(10.dp))
-                                    .border(1.dp, shiftColor(name, customColors).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                    .border(1.dp, shiftColor(name, shiftColors).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                     .padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp)
                             ) {
-                                Text("${index + 1}. $name", color = shiftColor(name, customColors), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text("${index + 1}. $name", color = shiftColor(name, shiftColors), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 Box(
                                     Modifier.align(Alignment.TopEnd).size(18.dp).offset(x = 5.dp, y = (-5).dp)
                                         .background(Color.White, RoundedCornerShape(50))
