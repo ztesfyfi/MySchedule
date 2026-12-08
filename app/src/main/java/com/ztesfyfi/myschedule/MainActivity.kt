@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -168,7 +170,7 @@ private fun MyScheduleApp() {
                     modifier = Modifier.padding(padding), month = month, selected = selected,
                     shiftFor = { shownShift(it) }, onSelect = { selected = it },
                     onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
-                    onEdit = { showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) },
+                    onEdit = { showEdit = true }, onLongPressDate = { date -> selected = date; showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) },
                     customColors = shiftColors
                 )
                 1 -> ShiftScreen(Modifier.padding(padding), shiftNames, shiftColors,
@@ -332,7 +334,7 @@ private fun MyScheduleApp() {
 private fun CalendarScreen(
     modifier: Modifier, month: YearMonth, selected: LocalDate, shiftFor: (LocalDate) -> String, customColors: Map<String, Long>,
     onSelect: (LocalDate) -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
-    onEdit: () -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String
+    onEdit: () -> Unit, onLongPressDate: (LocalDate) -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String
 ) {
     val today = LocalDate.now()
     val days = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }
@@ -341,8 +343,8 @@ private fun CalendarScreen(
     val rows = cells.chunked(7).map { it + List(7 - it.size) { null } }
     val counts = listOf("休息", "早班", "中班", "夜班", "出夜").map { name -> name to days.count { shiftFor(it) == name } }
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${month.year}年${month.monthValue}月", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${month.year}年${month.monthValue}月", fontSize = 18.sp, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = onCycle) { Icon(Icons.Default.EditCalendar, "设置循环") }
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Tune, "调整班次") }
@@ -380,7 +382,7 @@ private fun CalendarScreen(
             Column(Modifier.padding(4.dp)) {
                 Row(Modifier.fillMaxWidth()) {
                     listOf("日", "一", "二", "三", "四", "五", "六").forEach {
-                        Text("周$it", Modifier.weight(1f).padding(vertical = 10.dp), textAlign = TextAlign.Center, color = Color.Gray, fontSize = 12.sp)
+                        Text(it, Modifier.weight(1f).padding(vertical = 4.dp), textAlign = TextAlign.Center, color = Color.Gray, fontSize = 12.sp)
                     }
                 }
                 rows.forEach { week ->
@@ -393,7 +395,7 @@ private fun CalendarScreen(
                                     Column(
                                         Modifier.fillMaxSize()
                                             .background(if (chosen) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(9.dp))
-                                            .clickable { onSelect(date) }
+                                            .pointerInput(date) { detectTapGestures(onTap = { onSelect(date) }, onLongPress = { onLongPressDate(date) }) }
                                             .padding(horizontal = 3.dp, vertical = 2.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -423,7 +425,7 @@ private fun CalendarScreen(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onPrev) { Icon(Icons.Default.ChevronLeft, null); Text("上个月") }
                     TextButton(onClick = onNext) { Text("下个月"); Icon(Icons.Default.ChevronRight, null) }
                 }
