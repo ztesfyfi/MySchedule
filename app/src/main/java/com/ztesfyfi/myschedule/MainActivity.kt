@@ -147,7 +147,7 @@ private fun MyScheduleApp() {
             containerColor = Color(0xFFF5F5F5),
             topBar = {
                 if (tab == 0) Row(
-                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("我的排班", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
