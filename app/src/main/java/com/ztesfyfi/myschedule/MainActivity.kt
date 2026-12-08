@@ -340,13 +340,13 @@ private fun CalendarScreen(
     val offset = month.atDay(1).dayOfWeek.value % 7
     val cells: List<LocalDate?> = List(offset) { null } + days
     val rows = cells.chunked(7).map { it + List(7 - it.size) { null } }
-    val counts = listOf("休息", "早班", "中班", "夜班", "出夜").map { name -> name to days.count { shiftFor(it) == name } }
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    val counts = (cycle.distinct() + listOf("休息", "早班", "中班", "夜班", "出夜").filterNot { it in cycle }).map { name -> name to days.count { shiftFor(it) == name } }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("${month.year}年${month.monthValue}月", fontSize = 18.sp, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onCycle) { Icon(Icons.Default.EditCalendar, "设置循环") }
-                IconButton(onClick = onEdit) { Icon(Icons.Default.Tune, "调整班次") }
+                IconButton(onClick = onCycle) { Icon(Icons.Default.Tune, "设置循环班表") }
+                IconButton(onClick = onEdit) { Icon(Icons.Default.EditCalendar, "修改单日班次") }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -440,10 +440,6 @@ private fun CalendarScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("调整这一天") }
-            Button(onClick = onCycle, modifier = Modifier.weight(1f)) { Text("设置循环班表") }
-        }
     }
 }
 
@@ -473,12 +469,13 @@ private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("${month.year}年${month.monthValue}月统计", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
-        counts.toList().sortedByDescending { it.second }.forEach { (name, count) ->
+        counts.filter { it.second > 0 }.forEach { (name, count) ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(shiftColor(name, customColors), RoundedCornerShape(50)))
-                    Text(name, Modifier.weight(1f).padding(start = 12.dp))
-                    Text("$count 天", fontWeight = FontWeight.Bold)
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text(name, color = Color.White, fontSize = 12.sp)
+                    }
+                    Text("$count 天", Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.Bold)
                 }
             }
         }
