@@ -167,7 +167,7 @@ private fun MyScheduleApp() {
                     shiftFor = { shownShift(it) }, onSelect = { selected = it },
                     onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
                     onEdit = { showEdit = true }, onLongPressDate = { date -> selected = date; showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) },
-                    customColors = shiftColors
+                    customColors = shiftColors, cycle = cycle
                 )
                 1 -> ShiftScreen(Modifier.padding(padding), shiftNames, shiftColors,
                     onAdd = { editingShift = null; shiftDraft = ""; shiftColorDraft = palette.first(); showAddShift = true },
@@ -330,7 +330,7 @@ private fun MyScheduleApp() {
 private fun CalendarScreen(
     modifier: Modifier, month: YearMonth, selected: LocalDate, shiftFor: (LocalDate) -> String, customColors: Map<String, Long>,
     onSelect: (LocalDate) -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
-    onEdit: () -> Unit, onLongPressDate: (LocalDate) -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String
+    onEdit: () -> Unit, onLongPressDate: (LocalDate) -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String, cycle: List<String>
 ) {
     val today = LocalDate.now()
     val days = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }
