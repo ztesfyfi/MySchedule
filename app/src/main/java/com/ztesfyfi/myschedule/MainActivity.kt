@@ -466,7 +466,7 @@ private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("${month.year}年${month.monthValue}月统计", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
-        counts.filter { it.second > 0 }.forEach { (name, count) ->
+        counts.filter { (_, count) -> count > 0 }.toList().sortedBy { (name, _) -> cycle.indexOf(name).let { if (it < 0) Int.MAX_VALUE else it } }.forEach { (name, count) ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
