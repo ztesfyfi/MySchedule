@@ -146,10 +146,20 @@ private fun MyScheduleApp() {
         Scaffold(
             containerColor = Color(0xFFF5F5F5),
             topBar = {
-                if (tab == 0) TopAppBar(
-                    title = { Text("我的排班", fontWeight = FontWeight.Bold) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5))
-                ) else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "我的")[tab]) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5)))
+                if (tab == 0) Row(
+                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("我的排班", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showEdit = true }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.EditCalendar, null, modifier = Modifier.size(17.dp))
+                        Text("调整班次", fontSize = 12.sp)
+                    }
+                    TextButton(onClick = { cycleDraft = cycle.joinToString(","); showCycle = true }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.Tune, null, modifier = Modifier.size(17.dp))
+                        Text("设置循环班表", fontSize = 12.sp)
+                    }
+                } else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "我的")[tab]) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5)))
             },
             bottomBar = {
                 NavigationBar(containerColor = Color.White) {
@@ -339,12 +349,8 @@ private fun CalendarScreen(
     val rows = cells.chunked(7).map { it + List(7 - it.size) { null } }
     val counts = (cycle.distinct() + listOf("休息", "早班", "中班", "夜班", "出夜").filterNot { it in cycle }).map { name -> name to days.count { shiftFor(it) == name } }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(25.dp), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
             Text("${month.year}年${month.monthValue}月", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onCycle) { Icon(Icons.Default.Tune, "设置循环班表") }
-                IconButton(onClick = onEdit) { Icon(Icons.Default.EditCalendar, "修改单日班次") }
-            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             counts.forEach { (name, count) ->
@@ -393,7 +399,7 @@ private fun CalendarScreen(
                                             .background(if (chosen) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(9.dp))
                                             .pointerInput(date) { detectTapGestures(onTap = { onSelect(date) }, onLongPress = { onLongPressDate(date) }) }
                                             .padding(horizontal = 3.dp, vertical = 2.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
+                                        verticalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
                                         Row(
                                             Modifier.fillMaxWidth().height(30.dp),
@@ -411,8 +417,8 @@ private fun CalendarScreen(
                                                 }
                                             }
                                         }
-                                        Box(Modifier.fillMaxWidth().heightIn(min = 21.dp).background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                                            Text(name, color = Color.White, fontSize = 8.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 9.sp)
+                                        Box(Modifier.fillMaxWidth() .heightIn(min = 18.dp).background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+                                            Text(name, color = Color.White, fontSize = 9.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 10.sp)
                                         }
                                     }
                                     if (chosen) Box(Modifier.fillMaxSize().background(Color.Transparent, RoundedCornerShape(9.dp)))
@@ -469,8 +475,8 @@ private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String
         counts.filter { (_, count) -> count > 0 }.toList().sortedBy { (name, _) -> cycle.indexOf(name).let { if (it < 0) Int.MAX_VALUE else it } }.forEach { (name, count) ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(6.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Text(name, color = Color.White, fontSize = 12.sp)
+                    Box(Modifier.background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text(name, color = Color.White, fontSize = 9.sp, lineHeight = 10.sp)
                     }
                     Text("$count 天", Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.Bold)
                 }
