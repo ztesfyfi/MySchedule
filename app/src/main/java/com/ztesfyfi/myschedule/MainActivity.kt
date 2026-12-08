@@ -148,9 +148,6 @@ private fun MyScheduleApp() {
             topBar = {
                 if (tab == 0) TopAppBar(
                     title = { Text("我的排班", fontWeight = FontWeight.Bold) },
-                    actions = {
-                        IconButton(onClick = { cycleDraft = cycle.joinToString(","); showCycle = true }) { Icon(Icons.Default.Tune, "排班设置") }
-                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5))
                 ) else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "我的")[tab]) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F5F5)))
             },
