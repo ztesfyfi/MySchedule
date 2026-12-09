@@ -11,8 +11,8 @@ android {
         applicationId = "com.ztesfyfi.myschedule"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-beta1"
+        versionCode = 48
+        versionName = "1.0.0-beta48"
     }
     buildFeatures { compose = true }
     compileOptions {
