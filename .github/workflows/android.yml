@@ -19,6 +19,8 @@ jobs:
           gradle-version: '8.11.1'
       - name: Verify AndroidX configuration
         run: grep -q '^android.useAndroidX=true$' gradle.properties
+      - name: Generate official HKO lunar date table (1901-2100)
+        run: python3 scripts/build_hko_lunar_data.py
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
       - name: Upload debug APK
