@@ -48,7 +48,7 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.withPermit
+import kotlinx.coroutines.sync.withPermit
 
 private data class Shift(val name: String, val start: String = "", val end: String = "", val color: Long)
 private val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
@@ -138,10 +138,6 @@ class MainActivity : ComponentActivity() {
 private fun MyScheduleApp() {
     val context = LocalContext.current
     var lunarDates by remember { mutableStateOf(HkoLunarCalendar.load(context)) }
-    LaunchedEffect(month) {
-        val live = HkoLunarCalendar.fetchMonth(context, month)
-        if (live.isNotEmpty()) lunarDates = lunarDates + live
-    }
     val prefs = remember { context.getSharedPreferences("myschedule", Context.MODE_PRIVATE) }
     var shiftNames by remember { mutableStateOf(prefs.getString("shifts", "休息,早班,中班,夜班,出夜")!!.split(",").filter { it.isNotBlank() }) }
     var cycle by remember { mutableStateOf(prefs.getString("cycle", "早班,早班,中班,中班,夜班,夜班,出夜,休息,休息,休息")!!.split(",").filter { it.isNotBlank() }) }
@@ -152,6 +148,10 @@ private fun MyScheduleApp() {
     }.getOrDefault(emptyMap())) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selected by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(month) {
+        val live = HkoLunarCalendar.fetchMonth(context, month)
+        if (live.isNotEmpty()) lunarDates = lunarDates + live
+    }
     var tab by remember { mutableIntStateOf(0) }
     var showCycle by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
