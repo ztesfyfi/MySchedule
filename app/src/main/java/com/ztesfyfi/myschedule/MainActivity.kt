@@ -46,26 +46,69 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withPermit
 
 private data class Shift(val name: String, val start: String = "", val end: String = "", val color: Long)
 private val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
 private object HkoLunarCalendar {
-    @Volatile private var dates: Map<String, String>? = null
+    private const val CACHE_KEY = "hko_lunar_api_cache"
 
-    fun label(context: Context, date: LocalDate): String {
-        val table = dates ?: synchronized(this) {
-            dates ?: runCatching {
-                val json = context.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val obj = JSONObject(json)
-                buildMap { obj.keys().forEach { key -> put(key, obj.getString(key)) } }
-            }.getOrNull()?.also { dates = it }
+    fun load(context: Context): Map<String, String> {
+        val bundled = runCatching {
+            val json = context.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val obj = JSONObject(json)
+            buildMap { obj.keys().forEach { key -> put(key, obj.getString(key)) } }
+        }.getOrDefault(emptyMap())
+        val cached = runCatching {
+            val obj = JSONObject(context.getSharedPreferences("myschedule", Context.MODE_PRIVATE).getString(CACHE_KEY, "{}") ?: "{}")
+            buildMap { obj.keys().forEach { key -> put(key, obj.getString(key)) } }
+        }.getOrDefault(emptyMap())
+        return bundled + cached
+    }
+
+    suspend fun fetchMonth(context: Context, month: YearMonth): Map<String, String> = kotlinx.coroutines.coroutineScope {
+        val year = month.year
+        val currentYear = LocalDate.now().year
+        if (year !in currentYear..(currentYear + 2)) return@coroutineScope emptyMap()
+        val prefs = context.getSharedPreferences("myschedule", Context.MODE_PRIVATE)
+        val cache = runCatching {
+            val obj = JSONObject(prefs.getString(CACHE_KEY, "{}") ?: "{}")
+            buildMap { obj.keys().forEach { key -> put(key, obj.getString(key)) } }
+        }.getOrDefault(emptyMap())
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        val results = (1..month.lengthOfMonth()).map { day ->
+            async(kotlinx.coroutines.Dispatchers.IO) {
+                gate.withPermit {
+                    val date = month.atDay(day)
+                    runCatching {
+                        val connection = java.net.URL("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=$date")
+                            .openConnection() as java.net.HttpURLConnection
+                        connection.requestMethod = "GET"
+                        connection.connectTimeout = 5000
+                        connection.readTimeout = 7000
+                        connection.setRequestProperty("Accept", "application/json")
+                        try {
+                            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            val value = JSONObject(body).optString("LunarDate").trim()
+                            if (value.isNotEmpty() && value != "null") date.toString() to value else null
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }.getOrNull()
+                }
+            }
+        }.awaitAll().filterNotNull().toMap()
+        if (results.isNotEmpty()) {
+            val merged = cache + results
+            val json = JSONObject()
+            merged.forEach { (key, value) -> json.put(key, value) }
+            prefs.edit().putString(CACHE_KEY, json.toString()).apply()
         }
-        return table?.get(date.toString()) ?: ""
+        results
     }
 }
-
-private fun lunarLabel(context: Context, date: LocalDate): String =
-    HkoLunarCalendar.label(context, date)
 
 private fun shiftColor(name: String, custom: Map<String, Long> = emptyMap()): Color = custom[name]?.let { Color(it.toInt()) } ?: when {
     name.contains("休") -> Color(0xFF269866)
@@ -94,6 +137,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MyScheduleApp() {
     val context = LocalContext.current
+    var lunarDates by remember { mutableStateOf(HkoLunarCalendar.load(context)) }
+    LaunchedEffect(month) {
+        val live = HkoLunarCalendar.fetchMonth(context, month)
+        if (live.isNotEmpty()) lunarDates = lunarDates + live
+    }
     val prefs = remember { context.getSharedPreferences("myschedule", Context.MODE_PRIVATE) }
     var shiftNames by remember { mutableStateOf(prefs.getString("shifts", "休息,早班,中班,夜班,出夜")!!.split(",").filter { it.isNotBlank() }) }
     var cycle by remember { mutableStateOf(prefs.getString("cycle", "早班,早班,中班,中班,夜班,夜班,出夜,休息,休息,休息")!!.split(",").filter { it.isNotBlank() }) }
@@ -179,7 +227,7 @@ private fun MyScheduleApp() {
                     modifier = Modifier.padding(padding), month = month, selected = selected,
                     shiftFor = { shownShift(it) }, onSelect = { selected = it },
                     onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
-                    onEdit = { showEdit = true }, onLongPressDate = { date -> selected = date; showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(context, it) },
+                    onEdit = { showEdit = true }, onLongPressDate = { date -> selected = date; showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarDates[it.toString()] ?: "" },
                     customColors = shiftColors, cycle = cycle
                 )
                 1 -> ShiftScreen(Modifier.padding(padding), shiftNames, shiftColors,
