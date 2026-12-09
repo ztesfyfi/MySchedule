@@ -47,14 +47,17 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import android.icu.util.ChineseCalendar
+import android.icu.util.TimeZone
+import android.icu.util.ULocale
 import java.util.Date
 
 private data class Shift(val name: String, val start: String = "", val end: String = "", val color: Long)
 private val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
 private fun lunarLabel(date: LocalDate): String {
     return runCatching {
-        val calendar = ChineseCalendar()
-        calendar.time = Date.from(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())
+        val calendar = ChineseCalendar(TimeZone.getTimeZone("Asia/Shanghai"), ULocale.CHINA)
+        val chinaNoon = date.atTime(12, 0).atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant()
+        calendar.time = Date.from(chinaNoon)
         val month = calendar.get(java.util.Calendar.MONTH) + 1
         val day = calendar.get(java.util.Calendar.DAY_OF_MONTH)
         val leap = calendar.get(ChineseCalendar.IS_LEAP_MONTH) == 1
