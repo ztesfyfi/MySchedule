@@ -533,8 +533,8 @@ private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String
         counts.filter { (_, count) -> count > 0 }.toList().sortedBy { (name, _) -> cycle.indexOf(name).let { if (it < 0) Int.MAX_VALUE else it } }.forEach { (name, count) ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.heightIn(min = 18.dp).background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                        Text(name, color = Color.White, fontSize = 9.sp, lineHeight = 10.sp)
+                    Box(Modifier.width(calendarBadgeWidth).heightIn(min = 18.dp).background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+                        Text(name, color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 2, textAlign = TextAlign.Center)
                     }
                     Text("$count 天", Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.Bold)
                 }
