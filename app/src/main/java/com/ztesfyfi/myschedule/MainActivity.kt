@@ -46,26 +46,26 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import android.icu.util.ChineseCalendar
-import android.icu.util.TimeZone
-import android.icu.util.ULocale
-import java.util.Date
 
 private data class Shift(val name: String, val start: String = "", val end: String = "", val color: Long)
 private val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
-private fun lunarLabel(date: LocalDate): String {
-    return runCatching {
-        val calendar = ChineseCalendar(TimeZone.getTimeZone("Asia/Shanghai"), ULocale.CHINA)
-        val chinaNoon = date.atTime(12, 0).atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant()
-        calendar.time = Date.from(chinaNoon)
-        val month = calendar.get(java.util.Calendar.MONTH) + 1
-        val day = calendar.get(java.util.Calendar.DAY_OF_MONTH)
-        val leap = calendar.get(ChineseCalendar.IS_LEAP_MONTH) == 1
-        val months = listOf("正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月")
-        val days = listOf("初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十")
-        if (day == 1) (if (leap) "闰" else "") + months[month - 1] else days[day - 1]
-    }.getOrDefault("")
+private object HkoLunarCalendar {
+    @Volatile private var dates: Map<String, String>? = null
+
+    fun label(context: Context, date: LocalDate): String {
+        val table = dates ?: synchronized(this) {
+            dates ?: runCatching {
+                val json = context.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val obj = JSONObject(json)
+                buildMap { obj.keys().forEach { key -> put(key, obj.getString(key)) } }
+            }.getOrNull()?.also { dates = it }
+        }
+        return table?.get(date.toString()) ?: ""
+    }
 }
+
+private fun lunarLabel(context: Context, date: LocalDate): String =
+    HkoLunarCalendar.label(context, date)
 
 private fun shiftColor(name: String, custom: Map<String, Long> = emptyMap()): Color = custom[name]?.let { Color(it.toInt()) } ?: when {
     name.contains("休") -> Color(0xFF269866)
@@ -179,7 +179,7 @@ private fun MyScheduleApp() {
                     modifier = Modifier.padding(padding), month = month, selected = selected,
                     shiftFor = { shownShift(it) }, onSelect = { selected = it },
                     onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
-                    onEdit = { showEdit = true }, onLongPressDate = { date -> selected = date; showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(it) },
+                    onEdit = { showEdit = true }, onLongPressDate = { date -> selected = date; showEdit = true }, onCycle = { cycleDraft = cycle.joinToString(","); showCycle = true }, lunarFor = { lunarLabel(context, it) },
                     customColors = shiftColors, cycle = cycle
                 )
                 1 -> ShiftScreen(Modifier.padding(padding), shiftNames, shiftColors,
