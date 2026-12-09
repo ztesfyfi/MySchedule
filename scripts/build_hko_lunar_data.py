@@ -20,7 +20,7 @@ DAYS = ["", "初一", "初二", "初三", "初四", "初五", "初六", "初七"
         "初八", "初九", "初十", "十一", "十二", "十三", "十四", "十五",
         "十六", "十七", "十八", "十九", "二十", "廿一", "廿二", "廿三",
         "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"]
-ROW = re.compile(r"^(\\d{4}/\\d{1,2}/\\d{1,2})\\s+(.*?)\\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\\b")
+ROW = re.compile(r"^(\d{4}/\d{1,2}/\d{1,2})\s+(.*?)\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b")
 
 def fetch_year(year):
     url = BASE.format(year=year)
@@ -46,7 +46,7 @@ def parse_year(year, body):
         date_text, lunar_token = match.groups()
         date = dt.datetime.strptime(date_text, "%Y/%m/%d").date()
         token = lunar_token.strip()
-        month_match = re.fullmatch(r"(\\d+)(?:st|nd|rd|th)\\s+Lunar\\s+Month", token, re.I)
+        month_match = re.fullmatch(r"(\d+)(?:st|nd|rd|th)\s+Lunar\s+Month", token, re.I)
         if month_match:
             month = int(month_match.group(1))
             if not 1 <= month <= 12:
