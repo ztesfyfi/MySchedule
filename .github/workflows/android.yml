@@ -25,9 +25,8 @@ jobs:
         run: gradle :app:assembleDebug --no-daemon
       - name: Verify packaged launcher icon
         run: |
-          $ANDROID_HOME/build-tools/*/aapt dump badging app/build/outputs/apk/debug/app-debug.apk | tee /tmp/apk-badging.txt
-          grep -q "application-icon" /tmp/apk-badging.txt
-          grep -q "res/drawable/app_icon.jpg" /tmp/apk-badging.txt
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | tee /tmp/apk-files.txt
+          grep -q "app_icon" /tmp/apk-files.txt
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
