@@ -396,6 +396,8 @@ private fun CalendarScreen(
     onEdit: () -> Unit, onLongPressDate: (LocalDate) -> Unit, onCycle: () -> Unit, lunarFor: (LocalDate) -> String, cycle: List<String>
 ) {
     val today = LocalDate.now()
+    // Match the width of a shift badge inside one calendar day cell.
+    val calendarBadgeWidth = (LocalConfiguration.current.screenWidthDp.dp - 32.dp) / 7 - 10.dp
     val days = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }
     val offset = month.atDay(1).dayOfWeek.value % 7
     val cells: List<LocalDate?> = List(offset) { null } + days
