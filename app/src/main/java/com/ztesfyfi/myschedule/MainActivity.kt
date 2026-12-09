@@ -159,7 +159,7 @@ private fun MyScheduleApp() {
     var showEdit by remember { mutableStateOf(false) }
     var showAddShift by remember { mutableStateOf(false) }
     var cycleDraft by remember { mutableStateOf(cycle.joinToString(",")) }
-    var cycleDaysLimit by remember { mutableIntStateOf(prefs.getInt("cycleDaysLimit", 365).coerceIn(1, 36500)) }
+    var cycleDaysLimit by remember { mutableIntStateOf(prefs.getInt("cycleDaysLimit", 365).coerceIn(1, 365)) }
     var durationDraft by remember { mutableStateOf(cycleDaysLimit.toString()) }
     var shiftDraft by remember { mutableStateOf("") }
     var editingShift by remember { mutableStateOf<String?>(null) }
@@ -304,9 +304,9 @@ private fun MyScheduleApp() {
                     if (selectedCycle.isEmpty()) Text("还没有添加班次", color = Color.Gray, fontSize = 12.sp)
                     OutlinedTextField(
                         value = durationDraft,
-                        onValueChange = { durationDraft = it.filter(Char::isDigit).take(5) },
+                        onValueChange = { durationDraft = it.filter(Char::isDigit).take(3) },
                         label = { Text("排班持续天数") },
-                        supportingText = { Text("最多 36500 天；到期后显示“未排班”") },
+                        supportingText = { Text("最多 365 天；到期后显示“未排班”") },
                         singleLine = true
                     )
                     Text("当前起点：${anchor}（第1个班次）", fontSize = 12.sp, color = Color.Gray)
@@ -314,8 +314,11 @@ private fun MyScheduleApp() {
                 }
             },
             confirmButton = { TextButton(onClick = {
-                val list = cycleDraft.split(",", "，", "\n").map { it.trim() }.filter { it.isNotEmpty() }
+                val list = cycleDraft.split(",", "，", "\n").map { it.trim() }.filter { it.isNotEmpty() }.take(365)
                 if (list.isNotEmpty()) {
+                    cycleDaysLimit = (durationDraft.toIntOrNull() ?: 365).coerceIn(1, 365)
+                    durationDraft = cycleDaysLimit.toString()
+                    prefs.edit().putInt("cycleDaysLimit", cycleDaysLimit).apply()
                     saveCycle(list, selected)
                     showCycle = false
                 }
