@@ -5,8 +5,8 @@
         android:label="我的排班"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher">
+        android:icon="@drawable/app_icon"
+        android:roundIcon="@drawable/app_icon">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
