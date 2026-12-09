@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.font.FontWeight
@@ -407,8 +408,11 @@ private fun CalendarScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             counts.forEach { (name, count) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.heightIn(min = 18.dp).background(shiftColor(name, customColors), RoundedCornerShape(5.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                        Text(name, color = Color.White, fontSize = 9.sp, lineHeight = 10.sp)
+                    Box(Modifier.width(calendarBadgeWidth).heightIn(min = 18.dp)
+                        .background(shiftColor(name, customColors), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+                        Text(name, color = Color.White, fontSize = 9.sp, lineHeight = 10.sp,
+                            maxLines = 2, textAlign = TextAlign.Center)
                     }
                     Text("${count}次", color = Color.Gray, fontSize = 11.sp)
                 }
@@ -521,6 +525,8 @@ private fun ShiftScreen(modifier: Modifier, shifts: List<String>, customColors: 
 @Composable
 private fun StatsScreen(modifier: Modifier, month: YearMonth, cycle: List<String>, overrides: Map<String, String>, baseShift: (LocalDate) -> String, customColors: Map<String, Long> = emptyMap()) {
     val counts = (0 until month.lengthOfMonth()).map { month.atDay(it + 1) }.groupingBy { date -> overrides[date.toString()] ?: baseShift(date) }.eachCount()
+    // Match the shift badge width and styling used in each calendar day cell.
+    val calendarBadgeWidth = (LocalConfiguration.current.screenWidthDp.dp - 32.dp) / 7 - 10.dp
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("${month.year}年${month.monthValue}月统计", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
