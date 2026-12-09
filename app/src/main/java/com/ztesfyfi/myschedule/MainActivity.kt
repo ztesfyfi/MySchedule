@@ -256,7 +256,7 @@ private fun MyScheduleApp() {
                 )
                 2 -> SimpleScreen(Modifier.padding(padding), "排班提醒", "提醒功能将在后续版本加入。")
                 3 -> StatsScreen(Modifier.padding(padding), month, cycle, overrides, ::baseShift, shiftColors)
-                else -> SimpleScreen(Modifier.padding(padding), "我的", "我的排班 · 1.0.0-beta1\n数据保存在本机，无需注册账号。")
+                else -> SimpleScreen(Modifier.padding(padding), "我的", "我的排班 · ${BuildConfig.VERSION_NAME}\n数据保存在本机，无需注册账号。")
             }
         }
 
