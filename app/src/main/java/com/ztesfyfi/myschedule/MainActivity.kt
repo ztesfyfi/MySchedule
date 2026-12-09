@@ -92,7 +92,8 @@ private object HkoLunarCalendar {
                         try {
                             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                             val value = JSONObject(body).optString("LunarDate").trim().replace("閏", "闰").replace("臘", "腊")
-                            if (value.isNotEmpty() && value != "null") date.toString() to value else null
+                            val label = if (value.endsWith("初一")) value.removeSuffix("初一") else value.takeLast(2)
+                            if (label.isNotEmpty() && label != "null") date.toString() to label else null
                         } finally {
                             connection.disconnect()
                         }
