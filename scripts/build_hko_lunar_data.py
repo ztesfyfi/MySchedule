@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Build the bundled lunar-date map from Hong Kong Observatory daily tables.
+"""Build a three-year lunar snapshot from Hong Kong Observatory daily tables.
 
 Source: https://www.hko.gov.hk/en/gts/time/calendar/text/files/T{year}e.txt
-The output is generated during CI and bundled into the APK, so runtime is offline.
+The snapshot covers the current year through two years later. The Android app
+validates and refreshes visible months at runtime, caching successful syncs.
 """
+import argparse
 import concurrent.futures
 import datetime as dt
 import json
@@ -12,7 +14,14 @@ import time
 import urllib.request
 from pathlib import Path
 
-START_YEAR, END_YEAR = 1901, 2100
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--start-year", type=int, default=dt.date.today().year)
+parser.add_argument("--end-year", type=int, default=dt.date.today().year + 2)
+parser.add_argument("--output", type=Path, default=Path("app/src/main/assets/lunar_dates.json"))
+args = parser.parse_args()
+START_YEAR, END_YEAR = args.start_year, args.end_year
+if END_YEAR < START_YEAR or END_YEAR - START_YEAR > 2:
+    parser.error("The bundled range must contain at most three consecutive years")
 BASE = "https://www.hko.gov.hk/en/gts/time/calendar/text/files/T{year}e.txt"
 MONTHS = ["", "正月", "二月", "三月", "四月", "五月", "六月",
           "七月", "八月", "九月", "十月", "冬月", "腊月"]
@@ -109,10 +118,12 @@ def main():
         "2030-02-03": "正月",
     }
     for key, expected in checks.items():
+        if not (START_YEAR <= int(key[:4]) <= END_YEAR):
+            continue
         actual = all_dates.get(key)
         if actual != expected:
             raise ValueError(f"HKO verification failed: {key}: expected {expected}, got {actual}")
-    output = Path("app/src/main/assets/lunar_dates.json")
+    output = args.output
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(all_dates, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Generated {len(all_dates)} HKO daily lunar records ({START_YEAR}-{END_YEAR}) -> {output}")

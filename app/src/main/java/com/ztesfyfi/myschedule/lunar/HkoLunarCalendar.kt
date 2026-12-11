@@ -1,0 +1,130 @@
+package com.ztesfyfi.myschedule.lunar
+
+import android.content.Context
+import androidx.core.content.edit
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+data class LunarSyncResult(val synchronized: Boolean, val dates: Map<String, String>, val error: String? = null)
+
+object LunarSyncPolicy {
+    const val SYNC_INTERVAL_DAYS = 30L
+    private val labelPattern = Regex("[\\u4e00-\\u9fff]{1,3}")
+
+    fun supportedMonths(now: LocalDate = LocalDate.now()): ClosedRange<YearMonth> =
+        YearMonth.of(now.year, 1)..YearMonth.of(now.year + 2, 12)
+
+    fun isSupported(month: YearMonth, now: LocalDate = LocalDate.now()): Boolean = month in supportedMonths(now)
+
+    fun normalize(value: String): String? {
+        val normalized = value.trim().replace("閏", "闰").replace("臘", "腊")
+        val label = if (normalized.endsWith("初一")) normalized.removeSuffix("初一") else normalized.takeLast(2)
+        return label.takeIf { it.isNotEmpty() && labelPattern.matches(it) }
+    }
+
+    fun isValidMonth(dates: Map<String, String>, month: YearMonth): Boolean {
+        if (dates.size != month.lengthOfMonth()) return false
+        return (1..month.lengthOfMonth()).all { day ->
+            val label = dates[month.atDay(day).toString()]
+            label != null && labelPattern.matches(label)
+        }
+    }
+
+    fun isFresh(lastSyncEpochDay: Long?, now: LocalDate = LocalDate.now()): Boolean =
+        lastSyncEpochDay != null && now.toEpochDay() - lastSyncEpochDay in 0 until SYNC_INTERVAL_DAYS
+}
+
+class HkoLunarCalendar(context: Context) {
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("myschedule", Context.MODE_PRIVATE)
+    private val mutex = Mutex()
+
+    suspend fun load(): Map<String, String> = withContext(Dispatchers.IO) {
+        val bundled = runCatching {
+            appContext.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                .let(::JSONObject).let { obj -> obj.keys().asSequence().associateWith { obj.getString(it) } }
+        }.getOrDefault(emptyMap())
+        (bundled + readCache()).filterKeys { date ->
+            runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(date.take(7))) }.getOrDefault(false)
+        }
+    }
+
+    suspend fun fetchMonth(month: YearMonth): LunarSyncResult {
+        if (!LunarSyncPolicy.isSupported(month)) return LunarSyncResult(false, emptyMap())
+        return mutex.withLock {
+            val today = LocalDate.now()
+            if (LunarSyncPolicy.isFresh(readSyncDays()[month.toString()], today)) {
+                return@withLock LunarSyncResult(false, emptyMap())
+            }
+            coroutineScope {
+                val gate = kotlinx.coroutines.sync.Semaphore(4)
+                val results = (1..month.lengthOfMonth()).map { day ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit {
+                            val date = month.atDay(day)
+                            runCatching { fetchDate(date) }.getOrNull()
+                        }
+                    }
+                }.awaitAll().filterNotNull().toMap()
+                if (!LunarSyncPolicy.isValidMonth(results, month)) {
+                    LunarSyncResult(false, emptyMap(), "农历数据不完整，已保留原有缓存")
+                } else {
+                    val cache = (readCache() + results).filterKeys { key ->
+                        runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(key.take(7))) }.getOrDefault(false)
+                    }
+                    val syncDays = readSyncDays().filterKeys { key ->
+                        runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(key)) }.getOrDefault(false)
+                    } + (month.toString() to today.toEpochDay())
+                    prefs.edit {
+                        putString(CACHE_KEY, JSONObject(cache).toString())
+                        putString(SYNC_KEY, JSONObject(syncDays).toString())
+                    }
+                    LunarSyncResult(true, results)
+                }
+            }
+        }
+    }
+
+    private fun fetchDate(date: LocalDate): Pair<String, String>? {
+        val connection = URL("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=$date")
+            .openConnection() as? HttpURLConnection ?: return null
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 5000
+            connection.readTimeout = 7000
+            connection.setRequestProperty("Accept", "application/json")
+            if (connection.responseCode !in 200..299) return null
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val label = LunarSyncPolicy.normalize(JSONObject(body).optString("LunarDate")) ?: return null
+            date.toString() to label
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readCache(): Map<String, String> = runCatching {
+        val obj = JSONObject(prefs.getString(CACHE_KEY, "{}") ?: "{}")
+        obj.keys().asSequence().associateWith { obj.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    private fun readSyncDays(): Map<String, Long> = runCatching {
+        val obj = JSONObject(prefs.getString(SYNC_KEY, "{}") ?: "{}")
+        obj.keys().asSequence().associateWith { obj.getLong(it) }
+    }.getOrDefault(emptyMap())
+
+    companion object {
+        private const val CACHE_KEY = "hko_lunar_api_cache"
+        private const val SYNC_KEY = "hko_lunar_month_sync"
+    }
+}

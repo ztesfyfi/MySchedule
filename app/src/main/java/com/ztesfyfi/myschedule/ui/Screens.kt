@@ -1,0 +1,242 @@
+package com.ztesfyfi.myschedule.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ztesfyfi.myschedule.BuildConfig
+import com.ztesfyfi.myschedule.data.ScheduleCalculator
+import com.ztesfyfi.myschedule.data.ScheduleData
+import com.ztesfyfi.myschedule.data.Shift
+import com.ztesfyfi.myschedule.data.UNASSIGNED_SHIFT_ID
+import java.time.LocalDate
+import java.time.YearMonth
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ScheduleTopBar(tab: Int, onCycle: () -> Unit, onEdit: () -> Unit) {
+    if (tab == 0) TopAppBar(title = { Text("我的排班") }, actions = {
+        TextButton(onClick = onEdit) { Icon(Icons.Default.EditCalendar, null); Text("调整") }
+        TextButton(onClick = onCycle) { Icon(Icons.Default.Tune, null); Text("循环") }
+    }) else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "我的")[tab]) })
+}
+
+@Composable
+internal fun ScheduleNavigationBar(tab: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf("排班", "班次", "提醒", "统计", "我的")
+    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.EventNote, Icons.Default.Notifications, Icons.Default.QueryStats, Icons.Default.Settings)
+    NavigationBar {
+        labels.forEachIndexed { index, label ->
+            NavigationBarItem(selected = tab == index, onClick = { onSelect(index) }, icon = { Icon(icons[index], label) }, label = { Text(label) })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CalendarScreen(
+    modifier: Modifier, data: ScheduleData, month: YearMonth, selected: LocalDate,
+    lunarDates: Map<String, String>, syncing: Boolean,
+    onSelect: (LocalDate) -> Unit, onMonth: (YearMonth) -> Unit,
+    onEdit: () -> Unit, onLongPress: (LocalDate) -> Unit
+) {
+    val today = LocalDate.now()
+    val days = (1..month.lengthOfMonth()).map(month::atDay)
+    val offset = month.atDay(1).dayOfWeek.value % 7
+    val cells: List<LocalDate?> = List(offset) { null } + days
+    val counts = days.groupingBy { ScheduleCalculator.shiftFor(data, it) }.eachCount()
+    val visibleIds = data.cycle.distinct() + counts.keys
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${month.year}年${month.monthValue}月", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            visibleIds.distinct().forEach { id ->
+                val shift = data.shiftById(id) ?: return@forEach
+                ShiftCountChip(shift, counts[id] ?: 0)
+            }
+        }
+        Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(4.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("日", "一", "二", "三", "四", "五", "六").forEach {
+                        Text(it, Modifier.weight(1f).padding(vertical = 4.dp), textAlign = TextAlign.Center, color = Color.Gray, fontSize = 12.sp)
+                    }
+                }
+                LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxWidth(), userScrollEnabled = false) {
+                    items(cells) { date ->
+                        Box(Modifier.height(66.dp).padding(2.dp)) {
+                            if (date != null) {
+                                val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
+                                    ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                                val lunar = lunarDates[date.toString()].orEmpty()
+                                Column(
+                                    Modifier.fillMaxSize().background(if (date == selected) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(8.dp))
+                                        .pointerInput(date) {
+                                            detectTapGestures(
+                                                onTap = { onSelect(date) }, onLongPress = { onLongPress(date) }
+                                            )
+                                        }.padding(horizontal = 2.dp, vertical = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222), fontSize = 15.sp)
+                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 1.dp), color = Color(0xFF8A8A8A), fontSize = 7.sp, maxLines = 1)
+                                    }
+                                    Box(Modifier.fillMaxWidth().padding(top = 3.dp).background(shiftColor(shift), RoundedCornerShape(4.dp)).padding(2.dp), contentAlignment = Alignment.Center) {
+                                        Text(shift.name, color = Color.White, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton({ onMonth(month.minusMonths(1)) }) { Icon(Icons.Default.ChevronLeft, null); Text("上个月") }
+                    TextButton({ onMonth(month.plusMonths(1)) }) { Text("下个月"); Icon(Icons.Default.ChevronRight, null) }
+                }
+            }
+        }
+        Text("$selected 班次", Modifier.padding(top = 8.dp), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        val chosen = data.shiftById(ScheduleCalculator.shiftFor(data, selected))
+            ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+        Card(Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.background(shiftColor(chosen), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(chosen.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                }
+                Column(Modifier.padding(start = 12.dp)) {
+                    if (chosen.start.isNotBlank() && chosen.end.isNotBlank()) Text("${chosen.start} – ${chosen.end}", style = MaterialTheme.typography.bodySmall)
+                    val isOverride = selected.toString() in data.overrides
+                    Text(if (isOverride) "单日调整" else if (chosen.id == UNASSIGNED_SHIFT_ID) "自动排班范围外" else "自动循环",
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShiftCountChip(shift: Shift, count: Int) {
+    Row(Modifier.background(shiftColor(shift).copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(shift.name, color = shiftColor(shift), fontSize = 10.sp, maxLines = 1)
+        Text(" $count", color = Color.Gray, fontSize = 10.sp)
+    }
+}
+
+@Composable
+internal fun ShiftScreen(modifier: Modifier, shifts: List<Shift>, onAdd: () -> Unit, onEdit: (Shift) -> Unit, onDelete: (Shift) -> Unit) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("我的班次", style = MaterialTheme.typography.headlineSmall)
+        Text("建立班次后，可将它们编入循环班表。", Modifier.padding(vertical = 10.dp), color = Color.Gray)
+        shifts.forEach { shift ->
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(14.dp).background(shiftColor(shift), androidx.compose.foundation.shape.CircleShape))
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(shift.name, fontWeight = FontWeight.Medium)
+                        if (shift.start.isNotBlank() && shift.end.isNotBlank()) Text("${shift.start} – ${shift.end}", color = Color.Gray, fontSize = 12.sp)
+                    }
+                    TextButton({ onEdit(shift) }) { Text("编辑") }
+                    TextButton({ onDelete(shift) }, enabled = shifts.size > 1) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        androidx.compose.material3.Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("新增班次") }
+    }
+}
+
+@Composable
+internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMonth, onMonth: (YearMonth) -> Unit) {
+    val days = (1..month.lengthOfMonth()).map(month::atDay)
+    val counts = days.groupingBy { ScheduleCalculator.shiftFor(data, it) }.eachCount()
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("${month.year}年${month.monthValue}月统计", style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ onMonth(month.minusMonths(1)) }) { Icon(Icons.Default.ChevronLeft, null); Text("上月") }
+            TextButton({ onMonth(month.plusMonths(1)) }) { Text("下月"); Icon(Icons.Default.ChevronRight, null) }
+        }
+        counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key }).forEach { (id, count) ->
+            val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).background(shiftColor(shift), androidx.compose.foundation.shape.CircleShape))
+                    Text(shift.name, Modifier.weight(1f).padding(start = 10.dp))
+                    Text("$count 天", fontWeight = FontWeight.Bold)
+                    Text("  ${(count * 100f / days.size).toInt()}%", Modifier.padding(start = 8.dp), color = Color.Gray, fontSize = 12.sp)
+                }
+            }
+        }
+        val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
+        Text("循环长度：${data.cycle.size} 天 · 本月单日调整：$overrides 天", Modifier.padding(top = 8.dp), color = Color.Gray)
+    }
+}
+
+@Composable
+internal fun ReminderScreen(modifier: Modifier) = Column(modifier.fillMaxSize().padding(20.dp)) {
+    Text("排班提醒", style = MaterialTheme.typography.headlineSmall)
+    Text("提醒功能将在后续版本加入。当前版本不会申请通知权限，也不会发送后台通知。", Modifier.padding(top = 12.dp), color = Color.Gray)
+}
+
+@Composable
+internal fun ProfileScreen(modifier: Modifier, onExport: () -> Unit, onImport: () -> Unit) = Column(
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+) {
+    Text("我的", style = MaterialTheme.typography.headlineSmall)
+    Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = Color.Gray)
+    Text("数据备份", style = MaterialTheme.typography.titleMedium)
+    Text("导出包含班次、循环、起点、持续天数和单日调整。恢复备份会替换当前数据。", color = Color.Gray)
+    androidx.compose.material3.Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("导出 JSON 备份") }
+    androidx.compose.material3.OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("从备份恢复") }
+    Text("农历数据：内置本年度至两年后；显示月份会按需与香港天文台同步，成功同步后 30 天内不重复请求。离线时使用最近缓存。", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+}
