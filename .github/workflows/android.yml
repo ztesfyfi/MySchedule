@@ -26,7 +26,7 @@ jobs:
       - name: Verify packaged lunar snapshot
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'assets/lunar_dates.json'
-      - uses: actions/upload-artifact@ea165f8d65b6d75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@v4
         with:
           name: MySchedule-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -69,7 +69,7 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
       - name: Verify release APK signature
         run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
-      - uses: actions/upload-artifact@ea165f8d65b6d75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@v4
         with:
           name: MySchedule-release-${{ github.run_number }}
           path: app/build/outputs/apk/release/app-release.apk
