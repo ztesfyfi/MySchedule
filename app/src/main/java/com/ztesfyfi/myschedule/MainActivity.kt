@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,13 @@ private fun ScheduleApp() {
     var deletingShiftId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val displayPrefs = remember { context.getSharedPreferences("display_settings", android.content.Context.MODE_PRIVATE) }
+    var dateFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("date_font_size", 16f)) }
+    var lunarFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("lunar_font_size", 9f)) }
+    var shiftFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("shift_font_size", 10f)) }
+    fun saveDateFont(value: Float) { dateFontSize = value; displayPrefs.edit().putFloat("date_font_size", value).apply() }
+    fun saveLunarFont(value: Float) { lunarFontSize = value; displayPrefs.edit().putFloat("lunar_font_size", value).apply() }
+    fun saveShiftFont(value: Float) { shiftFontSize = value; displayPrefs.edit().putFloat("shift_font_size", value).apply() }
 
     LaunchedEffect(month) { vm.syncLunar(month) }
     LaunchedEffect(state.message) {
@@ -132,15 +140,20 @@ private fun ScheduleApp() {
                 Modifier.padding(padding), state.data, month, selected, state.lunarDates, state.syncingLunar,
                 onSelect = { selectedDay = it.toEpochDay(); monthText = YearMonth.from(it).toString() },
                 onMonth = { monthText = it.toString(); selectedDay = it.atDay(1).toEpochDay() },
-                onEdit = { showEdit = true }, onLongPress = { selectedDay = it.toEpochDay(); showEdit = true }
+                onEdit = { showEdit = true }, onLongPress = { selectedDay = it.toEpochDay(); showEdit = true },
+                dateFontSize = dateFontSize, lunarFontSize = lunarFontSize, shiftFontSize = shiftFontSize
             )
             1 -> ShiftScreen(Modifier.padding(padding), state.data.shifts,
                 onAdd = { showAddShift = true }, onEdit = { editingShiftId = it.id }, onDelete = { deletingShiftId = it.id })
             2 -> ReminderScreen(Modifier.padding(padding))
             3 -> StatsScreen(Modifier.padding(padding), state.data, month, onMonth = { monthText = it.toString() })
-            else -> ProfileScreen(Modifier.padding(padding), onExport = {
-                exportLauncher.launch("MySchedule-backup-${LocalDate.now()}.json")
-            }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
+            else -> ProfileScreen(
+                Modifier.padding(padding),
+                onExport = { exportLauncher.launch("MySchedule-backup-${LocalDate.now()}.json") },
+                onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) },
+                dateFontSize = dateFontSize, lunarFontSize = lunarFontSize, shiftFontSize = shiftFontSize,
+                onDateFontSize = ::saveDateFont, onLunarFontSize = ::saveLunarFont, onShiftFontSize = ::saveShiftFont
+            )
         }
     }
 
