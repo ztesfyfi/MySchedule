@@ -247,14 +247,17 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
         val orderedStats = counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
         if (orderedStats.isNotEmpty()) {
             val totalDays = orderedStats.sumOf { it.value }.toFloat()
+            val chartSlices = orderedStats.map { (id, count) ->
+                val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                count to shiftColor(shift)
+            }
             Canvas(Modifier.fillMaxWidth().height(220.dp).padding(12.dp)) {
                 val diameter = minOf(size.width, size.height)
                 val topLeft = androidx.compose.ui.geometry.Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
                 var startAngle = -90f
-                orderedStats.forEach { (id, count) ->
-                    val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                chartSlices.forEach { (count, color) ->
                     val sweep = count / totalDays * 360f
-                    drawArc(color = shiftColor(shift), startAngle = startAngle, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = androidx.compose.ui.geometry.Size(diameter, diameter))
+                    drawArc(color = color, startAngle = startAngle, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = androidx.compose.ui.geometry.Size(diameter, diameter))
                     startAngle += sweep
                 }
             }
