@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  debug:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -21,21 +21,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests and Android lint
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
-      - name: Verify packaged lunar snapshot
-        run: |
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'assets/lunar_dates.json'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MySchedule-debug-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
 
   release:
     if: github.event_name != 'pull_request'
-    needs: debug
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -65,13 +54,29 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-      - name: Build signed release APK with R8
+      - name: Build signed release APK
         run: ./gradlew assembleRelease --no-daemon
-      - name: Verify release APK signature
-        run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MySchedule-release-${{ github.run_number }}
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Verify release APK signature and lunar data
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          unzip -l "$APK" | grep -q 'assets/lunar_dates.json'
+      - name: Publish GitHub Release and keep latest 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(grep -oP 'versionName\\s*=\\s*"\\K[^"]+' app/build.gradle.kts | head -n1)
+          TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
+            --title "我的排班 ${VERSION_NAME}（Build ${GITHUB_RUN_NUMBER}）" \
+            --notes "Android 正式签名 APK。版本：${VERSION_NAME}；构建编号：${GITHUB_RUN_NUMBER}。"
+          gh release list --limit 100 --exclude-drafts --exclude-pre-releases --json tagName \
+            | jq -r '.[10:][].tagName' \
+            | while read -r old_tag; do
+                [ -n "$old_tag" ] || continue
+                echo "删除旧 Release：$old_tag"
+                gh release delete "$old_tag" --yes --cleanup-tag
+              done
