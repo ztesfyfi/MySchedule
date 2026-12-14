@@ -234,18 +234,15 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             TextButton({ onMonth(month.plusMonths(1)) }) { Text("下月"); Icon(Icons.Default.ChevronRight, null) }
         }
         val orderedStats = counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
-        orderedStats.chunked(3).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rowItems.forEach { (id, count) ->
-                    val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
-                    Column(Modifier.weight(1f).height(24.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
-                    }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            orderedStats.forEach { (id, count) ->
+                val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                Column(Modifier.weight(1f).height(24.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 2.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
                 }
-                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
