@@ -242,7 +242,7 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
                         .padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("$count天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
                     }
                 }
                 repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
