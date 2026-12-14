@@ -118,15 +118,15 @@ internal fun CalendarScreen(
             visibleIds.distinct().forEach { id ->
                 val shift = data.shiftById(id) ?: return@forEach
                 val count = counts[id] ?: 0
-                Column(
+                Box(
                     Modifier.weight(1f).height(30.dp)
                         .background(shiftColor(shift).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 2.dp, vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(shift.name, color = shiftColor(shift), fontSize = 10.sp, maxLines = 1)
-                    Text("${count}天", color = Color.Gray, fontSize = 10.sp, maxLines = 1)
+                    // Put the day count first so it remains visible even when the shift name is long.
+                    Text("${count}天 ${shift.name}", color = shiftColor(shift), fontSize = 10.sp,
+                        maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 }
             }
         }
