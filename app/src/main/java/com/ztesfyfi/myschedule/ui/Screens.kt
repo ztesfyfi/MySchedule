@@ -126,14 +126,16 @@ internal fun CalendarScreen(
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val cellHeight = maxHeight / 6
-                    LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false) {
+                    val cellGap = 2.dp
+                    val cellHeight = (maxHeight - cellGap * 5) / 6
+                    LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false, verticalArrangement = Arrangement.spacedBy(cellGap), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     items(cells) { date ->
                         Box(Modifier.height(cellHeight).padding(0.5.dp)) {
                             if (date != null) {
                                 val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
                                     ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
                                 val lunar = lunarDates[date.toString()].orEmpty()
+                                val dayLabel = calendarDisplayLabel(date, lunar, lunarDates)
                                 Column(
                                     Modifier.fillMaxSize().background(if (date == selected) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(8.dp))
                                         .pointerInput(date) {
@@ -150,7 +152,7 @@ internal fun CalendarScreen(
                                             fontSize = dateFontSize.sp, lineHeight = (dateFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.20f), contentAlignment = Alignment.Center) {
-                                        if (lunar.isNotEmpty()) Text(lunar, color = Color(0xFF777777),
+                                        if (dayLabel.isNotEmpty()) Text(dayLabel, color = if (dayLabel == lunar) Color(0xFF777777) else Color(0xFFB36B24),
                                             fontSize = lunarFontSize.sp, lineHeight = (lunarFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.25f).padding(horizontal = 1.dp, vertical = 1.dp)
@@ -230,20 +232,61 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             TextButton({ onMonth(month.minusMonths(1)) }) { Icon(Icons.Default.ChevronLeft, null); Text("上月") }
             TextButton({ onMonth(month.plusMonths(1)) }) { Text("下月"); Icon(Icons.Default.ChevronRight, null) }
         }
-        counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key }).forEach { (id, count) ->
-            val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(shiftColor(shift), androidx.compose.foundation.shape.CircleShape))
-                    Text(shift.name, Modifier.weight(1f).padding(start = 10.dp))
-                    Text("$count 天", fontWeight = FontWeight.Bold)
-                    Text("  ${(count * 100f / days.size).toInt()}%", Modifier.padding(start = 8.dp), color = Color.Gray, fontSize = 12.sp)
+        val orderedStats = counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
+        orderedStats.chunked(3).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowItems.forEach { (id, count) ->
+                    val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                    Column(Modifier.weight(1f).height(30.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("$count天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+                    }
                 }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
         Text("循环长度：${data.cycle.size} 天 · 本月单日调整：$overrides 天", Modifier.padding(top = 8.dp), color = Color.Gray)
     }
+}
+
+
+/** 节气与传统节日优先显示；命中时不显示普通农历初几。 */
+private fun calendarDisplayLabel(date: LocalDate, lunar: String, allLunar: Map<String, String>): String {
+    val solarTerm = solarTermOn(date)
+    if (solarTerm != null) return solarTerm
+    val nextLunar = allLunar[date.plusDays(1).toString()].orEmpty()
+    if (nextLunar == "正月") return "除夕"
+    val festival = when (lunar) {
+        "正月" -> "春节"
+        "十五" -> if (allLunar[date.minusDays(14).toString()] == "正月") "元宵" else ""
+        "五月初五" -> "端午"
+        "七月初七" -> "七夕"
+        "七月十五" -> "中元"
+        "八月十五" -> "中秋"
+        "九月初九" -> "重阳"
+        "腊月初八" -> "腊八"
+        "腊月廿三", "腊月廿四" -> "小年"
+        else -> ""
+    }
+    return festival.ifEmpty { lunar }
+}
+
+private fun solarTermOn(date: LocalDate): String? {
+    val names = listOf("小寒", "大寒", "立春", "雨水", "惊蛰", "春分", "清明", "谷雨",
+        "立夏", "小满", "芒种", "夏至", "小暑", "大暑", "立秋", "处暑",
+        "白露", "秋分", "寒露", "霜降", "立冬", "小雪", "大雪", "冬至")
+    val constants = doubleArrayOf(5.4055, 20.12, 3.87, 18.73, 5.63, 20.646, 4.81, 20.1,
+        5.52, 21.04, 5.678, 21.37, 7.108, 22.83, 7.5, 23.13,
+        7.646, 23.042, 8.318, 23.438, 7.438, 22.36, 7.18, 21.94)
+    val yearPart = date.year % 100
+    val index = (date.monthValue - 1) * 2 + if (date.dayOfMonth < 15) 0 else 1
+    val termMonth = index / 2 + 1
+    if (date.monthValue != termMonth) return null
+    val calculated = kotlin.math.floor(yearPart * 0.2422 + constants[index]) - kotlin.math.floor(yearPart / 4.0)
+    return names[index].takeIf { date.dayOfMonth == calculated.toInt() }
 }
 
 @Composable
