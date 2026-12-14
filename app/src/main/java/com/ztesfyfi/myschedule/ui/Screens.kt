@@ -142,14 +142,18 @@ internal fun CalendarScreen(
                                         }.padding(horizontal = 1.dp, vertical = 0.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 0.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                                    ) {
                                         val weekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
-                                        Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222), fontSize = 14.sp)
-                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 2.dp), color = Color(0xFF777777), fontSize = 7.sp, maxLines = 1)
+                                        Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222), fontSize = 16.sp, lineHeight = 17.sp)
+                                        if (lunar.isNotEmpty()) Text(lunar, color = Color(0xFF777777), fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
                                     }
-                                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp).background(shiftColor(shift), RoundedCornerShape(4.dp)).padding(horizontal = 1.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = Color.White, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 1.dp).background(shiftColor(shift), RoundedCornerShape(4.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+                                        Text(shift.name, color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
