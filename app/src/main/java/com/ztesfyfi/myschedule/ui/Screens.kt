@@ -1,6 +1,7 @@
 package com.ztesfyfi.myschedule.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -118,14 +119,14 @@ internal fun CalendarScreen(
                 val shift = data.shiftById(id) ?: return@forEach
                 val count = counts[id] ?: 0
                 Column(
-                    Modifier.weight(1f).height(24.dp)
+                    Modifier.weight(1f).height(30.dp)
                         .background(shiftColor(shift).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 2.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(shift.name, color = shiftColor(shift), fontSize = 10.sp, maxLines = 1)
-                    Text("$count", color = Color.Gray, fontSize = 10.sp, maxLines = 1)
+                    Text("${count}天", color = Color.Gray, fontSize = 10.sp, maxLines = 1)
                 }
             }
         }
@@ -244,18 +245,28 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             TextButton({ onMonth(month.plusMonths(1)) }) { Text("下月"); Icon(Icons.Default.ChevronRight, null) }
         }
         val orderedStats = counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
-        orderedStats.chunked(3).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rowItems.forEach { (id, count) ->
+        if (orderedStats.isNotEmpty()) {
+            val totalDays = orderedStats.sumOf { it.value }.toFloat()
+            Canvas(Modifier.fillMaxWidth().height(220.dp).padding(12.dp)) {
+                val diameter = minOf(size.width, size.height)
+                val topLeft = androidx.compose.ui.geometry.Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                var startAngle = -90f
+                orderedStats.forEach { (id, count) ->
                     val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
-                    Column(Modifier.weight(1f).height(24.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+                    val sweep = count / totalDays * 360f
+                    drawArc(color = shiftColor(shift), startAngle = startAngle, sweepAngle = sweep, useCenter = true, topLeft = topLeft, size = androidx.compose.ui.geometry.Size(diameter, diameter))
+                    startAngle += sweep
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                orderedStats.forEach { (id, count) ->
+                    val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).background(shiftColor(shift), RoundedCornerShape(3.dp)))
+                        Text(shift.name, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium)
+                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.Gray)
                     }
                 }
-                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
