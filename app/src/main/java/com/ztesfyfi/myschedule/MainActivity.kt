@@ -92,8 +92,8 @@ private fun ScheduleApp() {
     var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val displayPrefs = remember { context.getSharedPreferences("display_settings", android.content.Context.MODE_PRIVATE) }
-    var dateFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("date_font_size", 16f)) }
-    var lunarFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("lunar_font_size", 9f)) }
+    var dateFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("date_font_size", 25f)) }
+    var lunarFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("lunar_font_size", 10f)) }
     var shiftFontSize by remember { mutableFloatStateOf(displayPrefs.getFloat("shift_font_size", 10f)) }
     fun saveDateFont(value: Float) { dateFontSize = value; displayPrefs.edit().putFloat("date_font_size", value).apply() }
     fun saveLunarFont(value: Float) { lunarFontSize = value; displayPrefs.edit().putFloat("lunar_font_size", value).apply() }
