@@ -112,10 +112,20 @@ internal fun CalendarScreen(
             Text("${month.year}年${month.monthValue}月", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             visibleIds.distinct().forEach { id ->
                 val shift = data.shiftById(id) ?: return@forEach
-                ShiftCountChip(shift, counts[id] ?: 0)
+                val count = counts[id] ?: 0
+                Column(
+                    Modifier.weight(1f).height(24.dp)
+                        .background(shiftColor(shift).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(shift.name, color = shiftColor(shift), fontSize = 10.sp, maxLines = 1)
+                    Text("$count", color = Color.Gray, fontSize = 10.sp, maxLines = 1)
+                }
             }
         }
         Card(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -145,7 +155,7 @@ internal fun CalendarScreen(
                                         }.padding(horizontal = 1.dp, vertical = 0.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Box(Modifier.fillMaxWidth().weight(0.55f), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxWidth().weight(0.55f), contentAlignment = Alignment.BottomCenter) {
                                         val weekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
                                         Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.SemiBold,
                                             color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222),
@@ -233,15 +243,18 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             TextButton({ onMonth(month.plusMonths(1)) }) { Text("下月"); Icon(Icons.Default.ChevronRight, null) }
         }
         val orderedStats = counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            orderedStats.forEach { (id, count) ->
-                val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
-                Column(Modifier.weight(1f).height(24.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
-                    .padding(horizontal = 2.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center) {
-                    Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+        orderedStats.chunked(3).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowItems.forEach { (id, count) ->
+                    val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
+                    Column(Modifier.weight(1f).height(24.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("$count天 · ${(count * 100f / days.size).toInt()}%", color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+                    }
                 }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
