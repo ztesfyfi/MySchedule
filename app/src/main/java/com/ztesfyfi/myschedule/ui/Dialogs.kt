@@ -48,7 +48,9 @@ import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.data.UNASSIGNED_SHIFT_ID
 import java.time.LocalDate
 
-internal val palette = listOf(0xFF269866, 0xFFF47D35, 0xFFF2A000, 0xFF205B94, 0xFF713C43, 0xFF777777, 0xFF8E63B5, 0xFF159A9C)
+internal val palette: List<Long> = List(128) { index ->
+    android.graphics.Color.HSVToColor(floatArrayOf(index * 360f / 128f, 0.78f, 0.92f)).toLong() and 0xFFFFFFFFL
+}
 
 @Composable
 internal fun shiftColor(shift: Shift): Color = Color(shift.color.toInt())
@@ -146,10 +148,10 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     OutlinedTextField(end, { end = it.take(5) }, modifier = Modifier.weight(1f), label = { Text("结束时间") }, placeholder = { Text("15:00") }, singleLine = true)
                 }
                 Text("结束时间早于开始时间时按跨夜处理。", style = MaterialTheme.typography.bodySmall)
-                Text("选择颜色", fontWeight = FontWeight.SemiBold)
+                Text("选择颜色（128 色，覆盖赤橙黄绿青蓝紫）", fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     palette.forEach { candidate ->
-                        Box(Modifier.size(30.dp).padding(2.dp)) {
+                        Box(Modifier.size(28.dp).padding(1.dp)) {
                             Box(Modifier.fillMaxWidth().size(26.dp).background(Color(candidate.toInt()), androidx.compose.foundation.shape.CircleShape)
                                 .clickable { color = candidate }) {
                                 if (color == candidate) Icon(Icons.Default.Close, null, modifier = Modifier.align(Alignment.Center).size(15.dp), tint = Color.White)
