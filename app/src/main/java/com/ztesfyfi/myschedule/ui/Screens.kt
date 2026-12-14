@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -116,16 +117,19 @@ internal fun CalendarScreen(
                 ShiftCountChip(shift, counts[id] ?: 0)
             }
         }
-        Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(4.dp)) {
                 Row(Modifier.fillMaxWidth()) {
                     listOf("日", "一", "二", "三", "四", "五", "六").forEach {
                         Text(it, Modifier.weight(1f).padding(vertical = 4.dp), textAlign = TextAlign.Center, color = Color.Gray, fontSize = 12.sp)
                     }
                 }
-                LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxWidth(), userScrollEnabled = false) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val cellHeight = maxHeight / 6
+                    val compactCell = cellHeight < 42.dp
+                    LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false) {
                     items(cells) { date ->
-                        Box(Modifier.height(48.dp).padding(1.dp)) {
+                        Box(Modifier.height(cellHeight).padding(1.dp)) {
                             if (date != null) {
                                 val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
                                     ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
@@ -141,15 +145,16 @@ internal fun CalendarScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222), fontSize = 13.sp)
-                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 1.dp), color = Color(0xFF8A8A8A), fontSize = 6.sp, maxLines = 1)
+                                            color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222), fontSize = if (compactCell) 10.sp else 13.sp)
+                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 1.dp), color = Color(0xFF8A8A8A), fontSize = if (compactCell) 5.sp else 6.sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().padding(top = 1.dp).background(shiftColor(shift), RoundedCornerShape(3.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = Color.White, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                        Text(shift.name, color = Color.White, fontSize = if (compactCell) 6.sp else 7.sp, lineHeight = if (compactCell) 7.sp else 8.sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
