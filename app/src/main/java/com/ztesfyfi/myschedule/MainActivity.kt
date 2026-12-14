@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ztesfyfi.myschedule.ui.CalendarScreen
@@ -48,7 +52,23 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF269D7B), secondary = Color(0xFFF2A000))) { ScheduleApp() } }
+        setContent {
+            val configuration = LocalConfiguration.current
+            val baseDensity = LocalDensity.current
+            val widthScale = configuration.screenWidthDp / 393f
+            val heightScale = configuration.screenHeightDp / 852f
+            val uiScale = minOf(widthScale, heightScale).coerceIn(0.85f, 1.15f)
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density * uiScale,
+                    fontScale = baseDensity.fontScale
+                )
+            ) {
+                MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF269D7B), secondary = Color(0xFFF2A000))) {
+                    ScheduleApp()
+                }
+            }
+        }
     }
 }
 
