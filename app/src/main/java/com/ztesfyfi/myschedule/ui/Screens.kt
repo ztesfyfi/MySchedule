@@ -120,13 +120,13 @@ internal fun CalendarScreen(
                 val count = counts[id] ?: 0
                 Box(
                     Modifier.weight(1f).height(30.dp)
-                        .background(shiftColor(shift).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                        .background(shiftColor(shift), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 1.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Put the day count first so it remains visible even when the shift name is long.
-                    Text("${count}天 ${shift.name}", color = shiftColor(shift), fontSize = 10.sp,
-                        maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+                    Text("${shift.name} ${count}", color = Color.White, fontSize = shiftFontSize.sp,
+                        lineHeight = (shiftFontSize * 1.1f).sp, maxLines = 2,
+                        textAlign = TextAlign.Center)
                 }
             }
         }
