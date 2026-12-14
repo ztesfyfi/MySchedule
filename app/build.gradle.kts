@@ -11,8 +11,9 @@ android {
         applicationId = "com.ztesfyfi.myschedule"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "1.1.0"
+        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 50
+        versionCode = buildNumber
+        versionName = "1.${buildNumber}.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
