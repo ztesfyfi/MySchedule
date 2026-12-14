@@ -68,7 +68,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION_NAME=$(grep -oP 'versionName\\s*=\\s*"\\K[^"]+' app/build.gradle.kts | head -n1)
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          test -n "$VERSION_NAME"
           TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
             --title "我的排班 ${VERSION_NAME}（Build ${GITHUB_RUN_NUMBER}）" \
