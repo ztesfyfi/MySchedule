@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.FlowRow
@@ -237,7 +238,7 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rowItems.forEach { (id, count) ->
                     val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
-                    Column(Modifier.weight(1f).height(30.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
+                    Column(Modifier.weight(1f).height(24.dp).background(shiftColor(shift), RoundedCornerShape(5.dp))
                         .padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Text(shift.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -257,18 +258,22 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
 private fun calendarDisplayLabel(date: LocalDate, lunar: String, allLunar: Map<String, String>): String {
     val solarTerm = solarTermOn(date)
     if (solarTerm != null) return solarTerm
+    val lunarMonth = (0L..30L).asSequence()
+        .mapNotNull { offset -> allLunar[date.minusDays(offset).toString()] }
+        .firstOrNull { it.endsWith("月") }
+        .orEmpty()
     val nextLunar = allLunar[date.plusDays(1).toString()].orEmpty()
     if (nextLunar == "正月") return "除夕"
-    val festival = when (lunar) {
-        "正月" -> "春节"
-        "十五" -> if (allLunar[date.minusDays(14).toString()] == "正月") "元宵" else ""
-        "五月初五" -> "端午"
-        "七月初七" -> "七夕"
-        "七月十五" -> "中元"
-        "八月十五" -> "中秋"
-        "九月初九" -> "重阳"
-        "腊月初八" -> "腊八"
-        "腊月廿三", "腊月廿四" -> "小年"
+    val festival = when {
+        lunarMonth == "正月" && lunar == "正月" -> "春节"
+        lunarMonth == "正月" && lunar == "十五" -> "元宵"
+        lunarMonth == "五月" && lunar == "初五" -> "端午"
+        lunarMonth == "七月" && lunar == "初七" -> "七夕"
+        lunarMonth == "七月" && lunar == "十五" -> "中元"
+        lunarMonth == "八月" && lunar == "十五" -> "中秋"
+        lunarMonth == "九月" && lunar == "初九" -> "重阳"
+        lunarMonth == "腊月" && lunar == "初八" -> "腊八"
+        lunarMonth == "腊月" && (lunar == "廿三" || lunar == "廿四") -> "小年"
         else -> ""
     }
     return festival.ifEmpty { lunar }
@@ -283,9 +288,8 @@ private fun solarTermOn(date: LocalDate): String? {
         7.646, 23.042, 8.318, 23.438, 7.438, 22.36, 7.18, 21.94)
     val yearPart = date.year % 100
     val index = (date.monthValue - 1) * 2 + if (date.dayOfMonth < 15) 0 else 1
-    val termMonth = index / 2 + 1
-    if (date.monthValue != termMonth) return null
-    val calculated = kotlin.math.floor(yearPart * 0.2422 + constants[index]) - kotlin.math.floor(yearPart / 4.0)
+    val calculated = kotlin.math.floor(yearPart * 0.2422 + constants[index]) -
+        kotlin.math.floor(yearPart / 4.0)
     return names[index].takeIf { date.dayOfMonth == calculated.toInt() }
 }
 
