@@ -110,7 +110,7 @@ private fun ScheduleApp() {
         when (tab) {
             0 -> CalendarScreen(
                 Modifier.padding(padding), state.data, month, selected, state.lunarDates, state.syncingLunar,
-                onSelect = { selectedDay = it.toEpochDay() },
+                onSelect = { selectedDay = it.toEpochDay(); monthText = YearMonth.from(it).toString() },
                 onMonth = { monthText = it.toString(); selectedDay = it.atDay(1).toEpochDay() },
                 onEdit = { showEdit = true }, onLongPress = { selectedDay = it.toEpochDay(); showEdit = true }
             )
