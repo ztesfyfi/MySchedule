@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,10 +92,20 @@ internal fun CalendarScreen(
     val today = LocalDate.now()
     val days = (1..month.lengthOfMonth()).map(month::atDay)
     val offset = month.atDay(1).dayOfWeek.value % 7
-    val cells: List<LocalDate?> = List(offset) { null } + days
+    val cells: List<LocalDate?> = List(42) { index -> days.getOrNull(index - offset) }
     val counts = days.groupingBy { ScheduleCalculator.shiftFor(data, it) }.eachCount()
     val visibleIds = data.cycle.distinct() + counts.keys
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp).pointerInput(month) {
+        var dragDistance = 0f
+        detectHorizontalDragGestures(
+            onHorizontalDrag = { change, amount -> change.consume(); dragDistance += amount },
+            onDragEnd = {
+                if (dragDistance > 48f) onMonth(month.minusMonths(1))
+                else if (dragDistance < -48f) onMonth(month.plusMonths(1))
+                dragDistance = 0f
+            }
+        )
+    }) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${month.year}年${month.monthValue}月", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -114,7 +125,7 @@ internal fun CalendarScreen(
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxWidth(), userScrollEnabled = false) {
                     items(cells) { date ->
-                        Box(Modifier.height(66.dp).padding(2.dp)) {
+                        Box(Modifier.height(48.dp).padding(1.dp)) {
                             if (date != null) {
                                 val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
                                     ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
@@ -130,11 +141,11 @@ internal fun CalendarScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222), fontSize = 15.sp)
-                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 1.dp), color = Color(0xFF8A8A8A), fontSize = 7.sp, maxLines = 1)
+                                            color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222), fontSize = 13.sp)
+                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 1.dp), color = Color(0xFF8A8A8A), fontSize = 6.sp, maxLines = 1)
                                     }
-                                    Box(Modifier.fillMaxWidth().padding(top = 3.dp).background(shiftColor(shift), RoundedCornerShape(4.dp)).padding(2.dp), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = Color.White, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    Box(Modifier.fillMaxWidth().padding(top = 1.dp).background(shiftColor(shift), RoundedCornerShape(3.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+                                        Text(shift.name, color = Color.White, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
@@ -143,6 +154,7 @@ internal fun CalendarScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton({ onMonth(month.minusMonths(1)) }) { Icon(Icons.Default.ChevronLeft, null); Text("上个月") }
+                    TextButton({ onSelect(today) }) { Text("今天", fontWeight = FontWeight.SemiBold) }
                     TextButton({ onMonth(month.plusMonths(1)) }) { Text("下个月"); Icon(Icons.Default.ChevronRight, null) }
                 }
             }
