@@ -126,10 +126,9 @@ internal fun CalendarScreen(
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val cellHeight = maxHeight / 6
-                    val compactCell = cellHeight < 42.dp
                     LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false) {
                     items(cells) { date ->
-                        Box(Modifier.height(cellHeight).padding(1.dp)) {
+                        Box(Modifier.height(cellHeight).padding(0.5.dp)) {
                             if (date != null) {
                                 val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
                                     ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
@@ -140,16 +139,17 @@ internal fun CalendarScreen(
                                             detectTapGestures(
                                                 onTap = { onSelect(date) }, onLongPress = { onLongPress(date) }
                                             )
-                                        }.padding(horizontal = 2.dp, vertical = 2.dp),
+                                        }.padding(horizontal = 1.dp, vertical = 0.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (date == today) Color(0xFFE36D79) else Color(0xFF222222), fontSize = if (compactCell) 10.sp else 13.sp)
-                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 1.dp), color = Color(0xFF8A8A8A), fontSize = if (compactCell) 5.sp else 6.sp, maxLines = 1)
+                                        val weekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
+                                        Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222), fontSize = 14.sp)
+                                        if (lunar.isNotEmpty()) Text(lunar, Modifier.padding(start = 2.dp), color = Color(0xFF777777), fontSize = 7.sp, maxLines = 1)
                                     }
-                                    Box(Modifier.fillMaxWidth().padding(top = 1.dp).background(shiftColor(shift), RoundedCornerShape(3.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = Color.White, fontSize = if (compactCell) 6.sp else 7.sp, lineHeight = if (compactCell) 7.sp else 8.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp).background(shiftColor(shift), RoundedCornerShape(4.dp)).padding(horizontal = 1.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                        Text(shift.name, color = Color.White, fontSize = 8.sp, lineHeight = 9.sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
