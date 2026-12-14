@@ -88,7 +88,8 @@ internal fun CalendarScreen(
     modifier: Modifier, data: ScheduleData, month: YearMonth, selected: LocalDate,
     lunarDates: Map<String, String>, syncing: Boolean,
     onSelect: (LocalDate) -> Unit, onMonth: (YearMonth) -> Unit,
-    onEdit: () -> Unit, onLongPress: (LocalDate) -> Unit
+    onEdit: () -> Unit, onLongPress: (LocalDate) -> Unit,
+    dateFontSize: Float = 16f, lunarFontSize: Float = 9f, shiftFontSize: Float = 10f
 ) {
     val today = LocalDate.now()
     val days = (1..month.lengthOfMonth()).map(month::atDay)
@@ -142,18 +143,20 @@ internal fun CalendarScreen(
                                         }.padding(horizontal = 1.dp, vertical = 0.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 0.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(0.dp)
-                                    ) {
+                                    Box(Modifier.fillMaxWidth().weight(0.55f), contentAlignment = Alignment.Center) {
                                         val weekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
                                         Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222), fontSize = 16.sp, lineHeight = 17.sp)
-                                        if (lunar.isNotEmpty()) Text(lunar, color = Color(0xFF777777), fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+                                            color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222),
+                                            fontSize = dateFontSize.sp, lineHeight = (dateFontSize * 1.1f).sp, maxLines = 1)
                                     }
-                                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 1.dp).background(shiftColor(shift), RoundedCornerShape(4.dp)).padding(horizontal = 1.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    Box(Modifier.fillMaxWidth().weight(0.20f), contentAlignment = Alignment.Center) {
+                                        if (lunar.isNotEmpty()) Text(lunar, color = Color(0xFF777777),
+                                            fontSize = lunarFontSize.sp, lineHeight = (lunarFontSize * 1.1f).sp, maxLines = 1)
+                                    }
+                                    Box(Modifier.fillMaxWidth().weight(0.25f).padding(horizontal = 1.dp, vertical = 1.dp)
+                                        .background(shiftColor(shift), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                                        Text(shift.name, color = Color.White, fontSize = shiftFontSize.sp,
+                                            lineHeight = (shiftFontSize * 1.1f).sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
@@ -250,14 +253,34 @@ internal fun ReminderScreen(modifier: Modifier) = Column(modifier.fillMaxSize().
 }
 
 @Composable
-internal fun ProfileScreen(modifier: Modifier, onExport: () -> Unit, onImport: () -> Unit) = Column(
+internal fun ProfileScreen(
+    modifier: Modifier, onExport: () -> Unit, onImport: () -> Unit,
+    dateFontSize: Float, lunarFontSize: Float, shiftFontSize: Float,
+    onDateFontSize: (Float) -> Unit, onLunarFontSize: (Float) -> Unit, onShiftFontSize: (Float) -> Unit
+) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
 ) {
     Text("我的", style = MaterialTheme.typography.headlineSmall)
+    Text("显示设置", style = MaterialTheme.typography.titleMedium)
+    FontSizeSetting("公历日期字体", dateFontSize, 12f, 28f, onDateFontSize)
+    FontSizeSetting("农历字体", lunarFontSize, 8f, 18f, onLunarFontSize)
+    FontSizeSetting("班次字体", shiftFontSize, 8f, 22f, onShiftFontSize)
     Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = Color.Gray)
     Text("数据备份", style = MaterialTheme.typography.titleMedium)
     Text("导出包含班次、循环、起点、持续天数和单日调整。恢复备份会替换当前数据。", color = Color.Gray)
     androidx.compose.material3.Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("导出 JSON 备份") }
     androidx.compose.material3.OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("从备份恢复") }
     Text("农历数据：内置本年度至两年后；显示月份会按需与香港天文台同步，成功同步后 30 天内不重复请求。离线时使用最近缓存。", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+}
+
+
+@Composable
+private fun FontSizeSetting(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label)
+            Text("${value.toInt()} sp", color = Color.Gray)
+        }
+        androidx.compose.material3.Slider(value = value, onValueChange = onChange, valueRange = min..max, steps = (max - min).toInt() - 1)
+    }
 }
