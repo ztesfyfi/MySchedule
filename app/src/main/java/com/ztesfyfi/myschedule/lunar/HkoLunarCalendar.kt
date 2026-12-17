@@ -19,6 +19,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
 private val Context.lunarDataStore by preferencesDataStore(name = "lunar_cache_v1")
@@ -26,6 +29,28 @@ private val lunarCacheKey = stringPreferencesKey("hko_lunar_api_cache")
 private val lunarSyncKey = stringPreferencesKey("hko_lunar_month_sync")
 
 data class LunarSyncResult(val synchronized: Boolean, val dates: Map<String, String>, val error: String? = null)
+
+/** New cache writes use kotlinx.serialization; old JSONObject strings remain readable. */
+internal object LunarCacheCodec {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encodeDates(values: Map<String, String>): String = json.encodeToString(values)
+    fun encodeSyncDays(values: Map<String, Long>): String = json.encodeToString(values)
+
+    fun decodeDates(payload: String): Map<String, String> =
+        runCatching { json.decodeFromString<Map<String, String>>(payload) }
+            .getOrElse {
+                val obj = JSONObject(payload)
+                obj.keys().asSequence().associateWith { obj.getString(it) }
+            }
+
+    fun decodeSyncDays(payload: String): Map<String, Long> =
+        runCatching { json.decodeFromString<Map<String, Long>>(payload) }
+            .getOrElse {
+                val obj = JSONObject(payload)
+                obj.keys().asSequence().associateWith { obj.getLong(it) }
+            }
+}
 
 object LunarSyncPolicy {
     const val SYNC_INTERVAL_DAYS = 30L
@@ -99,8 +124,8 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
                         runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(key)) }.getOrDefault(false)
                     } + (month.toString() to today.toEpochDay())
                     dataStore.edit { prefs ->
-                        prefs[lunarCacheKey] = JSONObject(cache).toString()
-                        prefs[lunarSyncKey] = JSONObject(syncDays).toString()
+                        prefs[lunarCacheKey] = LunarCacheCodec.encodeDates(cache)
+                        prefs[lunarSyncKey] = LunarCacheCodec.encodeSyncDays(syncDays)
                     }
                     LunarSyncResult(true, results)
                 }
@@ -137,13 +162,11 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
     }
 
     private suspend fun readCache(): Map<String, String> = runCatching {
-        val obj = JSONObject(dataStore.data.first()[lunarCacheKey] ?: "{}")
-        obj.keys().asSequence().associateWith { obj.getString(it) }
+        LunarCacheCodec.decodeDates(dataStore.data.first()[lunarCacheKey] ?: "{}")
     }.getOrDefault(emptyMap())
 
     private suspend fun readSyncDays(): Map<String, Long> = runCatching {
-        val obj = JSONObject(dataStore.data.first()[lunarSyncKey] ?: "{}")
-        obj.keys().asSequence().associateWith { obj.getLong(it) }
+        LunarCacheCodec.decodeSyncDays(dataStore.data.first()[lunarSyncKey] ?: "{}")
     }.getOrDefault(emptyMap())
     companion object {
         private const val CACHE_KEY = "hko_lunar_api_cache"
