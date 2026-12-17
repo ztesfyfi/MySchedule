@@ -2,34 +2,77 @@ package com.ztesfyfi.myschedule.data
 
 import java.time.LocalDate
 import java.util.UUID
-import org.json.JSONArray
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
-/** Pure JSON codec for local schedule storage and portable backups. */
+/**
+ * Schedule payload codec. New writes use kotlinx.serialization while reads retain a
+ * JSONObject-compatible fallback so existing local data and v1/v2 backups remain readable.
+ */
 object ScheduleCodec {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = false
+    }
+
+    @Serializable
+    private data class SchedulePayload(
+        val shifts: List<ShiftPayload> = emptyList(),
+        val cycle: List<String> = emptyList(),
+        val anchor: String = LocalDate.now().toString(),
+        val durationDays: Int = 365,
+        val overrides: Map<String, String> = emptyMap()
+    )
+
+    @Serializable
+    private data class ShiftPayload(
+        val id: String,
+        val name: String,
+        val start: String = "",
+        val end: String = "",
+        val color: Long = 0xFF777777
+    )
+
     fun stableId(name: String): String =
         UUID.nameUUIDFromBytes("shift:$name".toByteArray()).toString()
 
-    fun encode(data: ScheduleData): String = JSONObject().apply {
-        put("anchor", data.anchor.toString())
-        put("durationDays", data.durationDays)
-        put("cycle", JSONArray(data.cycle))
-        put("overrides", JSONObject(data.overrides))
-        put("shifts", JSONArray().apply {
-            data.shifts.forEach { shift ->
-                put(JSONObject().apply {
-                    put("id", shift.id)
-                    put("name", shift.name)
-                    put("start", shift.start)
-                    put("end", shift.end)
-                    put("color", shift.color)
-                })
-            }
-        })
-    }.toString()
+    fun encode(data: ScheduleData): String = json.encodeToString(
+        SchedulePayload(
+            shifts = data.shifts.map { ShiftPayload(it.id, it.name, it.start, it.end, it.color) },
+            cycle = data.cycle,
+            anchor = data.anchor.toString(),
+            durationDays = data.durationDays,
+            overrides = data.overrides
+        )
+    )
 
-    fun decode(root: JSONObject): ScheduleData {
-        val shiftsJson = root.optJSONArray("shifts") ?: JSONArray()
+    fun decode(root: JSONObject): ScheduleData = decode(root.toString())
+
+    fun decode(payload: String): ScheduleData {
+        val decoded = runCatching { json.decodeFromString<SchedulePayload>(payload) }
+            .getOrElse { error ->
+                // Transitional legacy reader: preserves compatibility with historical payloads.
+                return decodeLegacy(JSONObject(payload))
+            }
+        val shifts = decoded.shifts.map { Shift(it.id, it.name, it.start, it.end, it.color) }
+        val overrides = decoded.overrides.filterValues { id ->
+            shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID
+        }
+        return ScheduleData(
+            shifts = shifts,
+            cycle = decoded.cycle,
+            anchor = runCatching { LocalDate.parse(decoded.anchor) }.getOrDefault(LocalDate.now()),
+            durationDays = decoded.durationDays,
+            overrides = overrides
+        )
+    }
+
+    private fun decodeLegacy(root: JSONObject): ScheduleData {
+        val shiftsJson = root.optJSONArray("shifts") ?: org.json.JSONArray()
         val shifts = (0 until shiftsJson.length()).map { index ->
             val item = shiftsJson.getJSONObject(index)
             Shift(
@@ -38,17 +81,16 @@ object ScheduleCodec {
                 item.optLong("color", 0xFF777777)
             )
         }
-        val cycleJson = root.optJSONArray("cycle") ?: JSONArray()
+        val cycleJson = root.optJSONArray("cycle") ?: org.json.JSONArray()
         val cycle = (0 until cycleJson.length()).map { cycleJson.getString(it) }
         val overrideObj = root.optJSONObject("overrides") ?: JSONObject()
         val overrides = overrideObj.keys().asSequence().associateWith { overrideObj.getString(it) }
-        val data = ScheduleData(
-            shifts, cycle,
-            runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now()),
-            root.optInt("durationDays", 365), overrides
+        return ScheduleData(
+            shifts = shifts,
+            cycle = cycle,
+            anchor = runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now()),
+            durationDays = root.optInt("durationDays", 365),
+            overrides = overrides.filterValues { id -> shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID }
         )
-        return data.copy(overrides = overrides.filterValues { id ->
-            shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID
-        })
     }
 }
