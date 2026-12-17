@@ -3,6 +3,7 @@ package com.ztesfyfi.myschedule.data
 import java.time.LocalDate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScheduleCodecTest {
