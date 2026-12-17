@@ -55,6 +55,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.mergeDescendants
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -173,6 +175,8 @@ internal fun CalendarScreen(
                                                 if (date == today) append("，今天")
                                             }
                                             role = Role.Button
+                                            onClick(label = "选择日期") { onSelect(date); true }
+                                            onLongClick(label = "调整该日班次") { onLongPress(date); true }
                                         }.padding(horizontal = 1.dp, vertical = 0.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
