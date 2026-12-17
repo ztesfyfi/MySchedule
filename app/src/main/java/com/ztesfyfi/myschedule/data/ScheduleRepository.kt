@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import java.io.IOException
 import java.time.LocalDate
 import java.util.UUID
@@ -20,7 +22,7 @@ private val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v
 private val schemaKey = intPreferencesKey("schema_version")
 private val payloadKey = stringPreferencesKey("schedule_json")
 
-class ScheduleRepository(private val context: Context) {
+class ScheduleRepository @Inject constructor(@ApplicationContext private val context: Context) {
     private val dataStore = context.scheduleDataStore
 
     val data: Flow<ScheduleData> = dataStore.data
