@@ -1,8 +1,10 @@
 package com.ztesfyfi.myschedule.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -15,8 +17,14 @@ private val Context.displayDataStore by preferencesDataStore(name = "display_set
 data class DisplaySettings(
     val dateFontSize: Float = 25f,
     val lunarFontSize: Float = 10f,
-    val shiftFontSize: Float = 10f
+    val shiftFontSize: Float = 10f,
+    val themeMode: String = THEME_SYSTEM,
+    val compactCalendar: Boolean = false
 )
+
+const val THEME_SYSTEM = "system"
+const val THEME_LIGHT = "light"
+const val THEME_DARK = "dark"
 
 class DisplaySettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context
@@ -34,7 +42,9 @@ class DisplaySettingsRepository @Inject constructor(
         DisplaySettings(
             dateFontSize = values[DATE_FONT] ?: 25f,
             lunarFontSize = values[LUNAR_FONT] ?: 10f,
-            shiftFontSize = values[SHIFT_FONT] ?: 10f
+            shiftFontSize = values[SHIFT_FONT] ?: 10f,
+            themeMode = values[THEME_MODE]?.takeIf { it in setOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK) } ?: THEME_SYSTEM,
+            compactCalendar = values[COMPACT_CALENDAR] ?: false
         )
     }
 
@@ -50,9 +60,19 @@ class DisplaySettingsRepository @Inject constructor(
         it[SHIFT_FONT] = value.coerceIn(8f, 22f)
     }
 
+    suspend fun setThemeMode(value: String) = store.edit {
+        it[THEME_MODE] = value.takeIf { mode -> mode in setOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK) } ?: THEME_SYSTEM
+    }
+
+    suspend fun setCompactCalendar(enabled: Boolean) = store.edit {
+        it[COMPACT_CALENDAR] = enabled
+    }
+
     companion object {
         private val DATE_FONT = floatPreferencesKey("date_font_size")
         private val LUNAR_FONT = floatPreferencesKey("lunar_font_size")
         private val SHIFT_FONT = floatPreferencesKey("shift_font_size")
+        private val THEME_MODE = stringPreferencesKey("theme_mode")
+        private val COMPACT_CALENDAR = booleanPreferencesKey("compact_calendar")
     }
 }
