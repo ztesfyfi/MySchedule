@@ -33,5 +33,15 @@ class ScheduleCodecTest {
         assertEquals(original, ScheduleRepository.decode(legacyBackup.getJSONObject("data")))
     }
 
+    @Test fun `legacy JSONObject payload remains readable after serialization migration`() {
+        val legacy = JSONObject(
+            """{"anchor":"2026-12-11","durationDays":400,"cycle":["a"],"overrides":{"2026-12-12":"a"},"shifts":[{"id":"a","name":"早班","start":"07:00","end":"15:00","color":4281437493}]}"""
+        )
+        val decoded = ScheduleCodec.decode(legacy)
+        assertEquals(LocalDate.of(2026, 12, 11), decoded.anchor)
+        assertEquals(400, decoded.durationDays)
+        assertEquals("早班", decoded.shifts.single().name)
+        assertEquals(mapOf("2026-12-12" to "a"), decoded.overrides)
+    }
 
 }
