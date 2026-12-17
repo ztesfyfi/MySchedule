@@ -12,6 +12,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -67,9 +69,7 @@ class MainActivity : ComponentActivity() {
                     fontScale = baseDensity.fontScale
                 )
             ) {
-                MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF269D7B), secondary = Color(0xFFF2A000))) {
-                    ScheduleApp()
-                }
+                ScheduleApp()
             }
         }
     }
@@ -80,6 +80,12 @@ private fun ScheduleApp() {
     val context = LocalContext.current
     val vm: ScheduleViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    val darkTheme = when (state.displaySettings.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF65C7A5), secondary = Color(0xFFFFC15A)) else lightColorScheme(primary = Color(0xFF269D7B), secondary = Color(0xFFF2A000))) {
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -155,7 +161,8 @@ private fun ScheduleApp() {
                 onSelect = { selectedDay = it.toEpochDay(); monthText = YearMonth.from(it).toString() },
                 onMonth = { monthText = it.toString(); selectedDay = it.atDay(1).toEpochDay() },
                 onEdit = { showEdit = true }, onLongPress = { selectedDay = it.toEpochDay(); showEdit = true },
-                dateFontSize = dateFontSize, lunarFontSize = lunarFontSize, shiftFontSize = shiftFontSize
+                dateFontSize = dateFontSize, lunarFontSize = lunarFontSize, shiftFontSize = shiftFontSize,
+                compactCalendar = state.displaySettings.compactCalendar
             )
             1 -> ShiftScreen(Modifier.padding(padding), state.data.shifts,
                 onAdd = { showAddShift = true }, onEdit = { editingShiftId = it.id }, onDelete = { deletingShiftId = it.id })
@@ -167,7 +174,9 @@ private fun ScheduleApp() {
                 onExport = { exportLauncher.launch("MySchedule-backup-${LocalDate.now()}.json") },
                 onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) },
                 dateFontSize = dateFontSize, lunarFontSize = lunarFontSize, shiftFontSize = shiftFontSize,
-                onDateFontSize = { vm.setDateFontSize(it) }, onLunarFontSize = { vm.setLunarFontSize(it) }, onShiftFontSize = { vm.setShiftFontSize(it) }
+                onDateFontSize = { vm.setDateFontSize(it) }, onLunarFontSize = { vm.setLunarFontSize(it) }, onShiftFontSize = { vm.setShiftFontSize(it) },
+                themeMode = state.displaySettings.themeMode, compactCalendar = state.displaySettings.compactCalendar,
+                onThemeMode = vm::setThemeMode, onCompactCalendar = vm::setCompactCalendar
             )
         }
     }
@@ -191,5 +200,6 @@ private fun ScheduleApp() {
     }
     pendingImport?.let { json ->
         ImportConfirmDialog(onDismiss = { pendingImport = null }, onConfirm = { vm.importBackup(json); pendingImport = null })
+    }
     }
 }
