@@ -1,10 +1,13 @@
 package com.ztesfyfi.myschedule.reminder
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.work.ExistingWorkPolicy
@@ -82,7 +85,11 @@ object ReminderScheduler {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(context).notify(202612, notification)
+            val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (permissionGranted) {
+                NotificationManagerCompat.from(context).notify(202612, notification)
+            }
         }
         scheduleFromWorker(context, hour, minute)
     }
