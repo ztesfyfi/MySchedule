@@ -162,7 +162,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         fun decode(root: JSONObject): ScheduleData = ScheduleCodec.decode(root)
 
         private fun decode(schema: Int?, payload: String?): ScheduleData =
-            if (schema == CURRENT_SCHEMA && payload != null) ScheduleCodec.decode(JSONObject(payload)) else ScheduleData()
+            if (schema == CURRENT_SCHEMA && payload != null) ScheduleCodec.decode(payload) else ScheduleData()
     }
 }
 
