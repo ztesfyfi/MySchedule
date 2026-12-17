@@ -333,9 +333,48 @@ private fun solarTermOn(date: LocalDate): String? {
 }
 
 @Composable
-internal fun ReminderScreen(modifier: Modifier) = Column(modifier.fillMaxSize().padding(20.dp)) {
-    Text("排班提醒", style = MaterialTheme.typography.headlineSmall)
-    Text("提醒功能将在后续版本加入。当前版本不会申请通知权限，也不会发送后台通知。", Modifier.padding(top = 12.dp), color = Color.Gray)
+@Composable
+internal fun ReminderScreen(
+    modifier: Modifier,
+    settings: com.ztesfyfi.myschedule.data.ReminderSettings,
+    onSave: (com.ztesfyfi.myschedule.data.ReminderSettings) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onSave(settings.copy(enabled = true))
+        else android.widget.Toast.makeText(context, "未授予通知权限，提醒无法显示", android.widget.Toast.LENGTH_LONG).show()
+    }
+    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("排班提醒", style = MaterialTheme.typography.headlineSmall)
+        Text("每天在设定时间提醒你明天的班次。提醒由系统后台任务执行，重启后仍会保留。", color = Color.Gray)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("每日提醒", style = MaterialTheme.typography.titleMedium)
+                Text(if (settings.enabled) "已开启" else "已关闭", color = Color.Gray)
+            }
+            androidx.compose.material3.Switch(checked = settings.enabled, onCheckedChange = { enabled ->
+                if (!enabled) onSave(settings.copy(enabled = false))
+                else if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else onSave(settings.copy(enabled = true))
+            })
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                android.app.TimePickerDialog(
+                    context,
+                    { _, hour, minute -> onSave(settings.copy(hour = hour, minute = minute)) },
+                    settings.hour, settings.minute, true
+                ).show()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("提醒时间：%02d:%02d".format(settings.hour, settings.minute))
+        }
+        Text("提醒内容包含日期、班次名称和已设置的上下班时间。若当天没有排班，会显示“未排班”。", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
