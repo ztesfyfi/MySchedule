@@ -74,6 +74,8 @@ class ScheduleViewModel @Inject constructor(
     fun setDateFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setDateFontSize(value) }
     fun setLunarFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setLunarFontSize(value) }
     fun setShiftFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setShiftFontSize(value) }
+    fun setThemeMode(value: String) = viewModelScope.launch { displaySettingsRepository.setThemeMode(value) }
+    fun setCompactCalendar(enabled: Boolean) = viewModelScope.launch { displaySettingsRepository.setCompactCalendar(enabled) }
 
     fun consumeMessage() { localState.value = localState.value.copy(message = null) }
 
