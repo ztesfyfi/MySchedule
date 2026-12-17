@@ -333,7 +333,6 @@ private fun solarTermOn(date: LocalDate): String? {
 }
 
 @Composable
-@Composable
 internal fun ReminderScreen(
     modifier: Modifier,
     settings: com.ztesfyfi.myschedule.data.ReminderSettings,
