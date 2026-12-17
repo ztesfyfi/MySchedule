@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.ztesfyfi.myschedule.data.ScheduleData
 import com.ztesfyfi.myschedule.data.DisplaySettings
 import com.ztesfyfi.myschedule.data.DisplaySettingsRepository
+import com.ztesfyfi.myschedule.data.ReminderRepository
+import com.ztesfyfi.myschedule.data.ReminderSettings
 import com.ztesfyfi.myschedule.data.ScheduleRepository
 import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.lunar.HkoLunarCalendar
@@ -23,19 +25,21 @@ data class ScheduleUiState(
     val lunarDates: Map<String, String> = emptyMap(),
     val syncingLunar: Boolean = false,
     val message: String? = null,
-    val displaySettings: DisplaySettings = DisplaySettings()
+    val displaySettings: DisplaySettings = DisplaySettings(),
+    val reminderSettings: ReminderSettings = ReminderSettings()
 )
 
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
     private val repository: ScheduleRepository,
     private val lunar: HkoLunarCalendar,
-    private val displaySettingsRepository: DisplaySettingsRepository
+    private val displaySettingsRepository: DisplaySettingsRepository,
+    private val reminderRepository: ReminderRepository
 ) : ViewModel() {
     private val localState = MutableStateFlow(ScheduleUiState())
 
-    val state = combine(repository.data, displaySettingsRepository.settings, localState) { data, settings, local ->
-        local.copy(data = data, displaySettings = settings)
+    val state = combine(repository.data, displaySettingsRepository.settings, reminderRepository.settings, localState) { data, settings, reminder, local ->
+        local.copy(data = data, displaySettings = settings, reminderSettings = reminder)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleUiState())
 
     init {
@@ -64,6 +68,8 @@ class ScheduleViewModel @Inject constructor(
     fun restoreOverrides(dates: Collection<LocalDate>) = action { repository.restoreOverrides(dates) }
     fun export(data: ScheduleData): String = repository.export(data)
     fun importBackup(json: String) = action { repository.importBackup(json) }
+
+    fun saveReminder(settings: ReminderSettings) = viewModelScope.launch { reminderRepository.save(settings) }
 
     fun setDateFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setDateFontSize(value) }
     fun setLunarFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setLunarFontSize(value) }
