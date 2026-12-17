@@ -14,10 +14,10 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.ztesfyfi.myschedule.R
 import com.ztesfyfi.myschedule.data.ReminderRepository
-import com.ztesfyfi.myschedule.data.ReminderSettings
 import com.ztesfyfi.myschedule.data.ScheduleCalculator
 import com.ztesfyfi.myschedule.data.ScheduleCodec
 import com.ztesfyfi.myschedule.data.scheduleDataStore
+import com.ztesfyfi.myschedule.data.reminderDataStore
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
