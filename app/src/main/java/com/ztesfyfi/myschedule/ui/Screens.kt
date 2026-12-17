@@ -239,7 +239,7 @@ private fun ShiftCountChip(shift: Shift, count: Int) {
 internal fun ShiftScreen(modifier: Modifier, shifts: List<Shift>, onAdd: () -> Unit, onEdit: (Shift) -> Unit, onDelete: (Shift) -> Unit) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("我的班次", style = MaterialTheme.typography.headlineSmall)
-        Text("建立班次后，可将它们编入循环班表。", Modifier.padding(vertical = 10.dp), color = Color.Gray)
+        Text("建立班次后，可将它们编入循环班表。", Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         shifts.forEach { shift ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
