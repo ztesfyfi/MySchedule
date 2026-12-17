@@ -64,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           LATEST_MINOR=$(gh release list --limit 100 --json tagName \
-            | jq -r '[.[] | .tagName | select(test("^v2\\.[0-9]+\\.0-build\\.[0-9]+$")) | capture("^v2\\.(?<minor>[0-9]+)\\.0-build\\.[0-9]+$").minor | tonumber] | max // -1')
+            | jq -r '[.[] | .tagName | select(test("^v2\\.[0-9]+\\.0$")) | capture("^v2\\.(?<minor>[0-9]+)\\.0$").minor | tonumber] | max // -1')
           VERSION_MINOR=$((LATEST_MINOR + 1))
           VERSION_NAME="2.${VERSION_MINOR}.0"
           echo "VERSION_MINOR=${VERSION_MINOR}" >> "$GITHUB_ENV"
@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$VERSION_NAME"
-          TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
+          TAG="v${VERSION_NAME}"
           gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
             --title "我的排班 ${VERSION_NAME}（Build ${GITHUB_RUN_NUMBER}）" \
             --notes "Android 正式签名 APK。版本：${VERSION_NAME}；构建编号：${GITHUB_RUN_NUMBER}。"
