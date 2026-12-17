@@ -52,6 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.mergeDescendants
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -92,7 +97,8 @@ internal fun CalendarScreen(
     lunarDates: Map<String, String>, syncing: Boolean,
     onSelect: (LocalDate) -> Unit, onMonth: (YearMonth) -> Unit,
     onEdit: () -> Unit, onLongPress: (LocalDate) -> Unit,
-    dateFontSize: Float = 16f, lunarFontSize: Float = 9f, shiftFontSize: Float = 10f
+    dateFontSize: Float = 16f, lunarFontSize: Float = 9f, shiftFontSize: Float = 10f,
+    compactCalendar: Boolean = false
 ) {
     val today = LocalDate.now()
     val days = (1..month.lengthOfMonth()).map(month::atDay)
@@ -115,7 +121,7 @@ internal fun CalendarScreen(
             Text("${month.year}年${month.monthValue}月", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!compactCalendar) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             visibleIds.distinct().forEach { id ->
                 val shift = data.shiftById(id) ?: return@forEach
                 val count = counts[id] ?: 0
@@ -131,11 +137,11 @@ internal fun CalendarScreen(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(4.dp)) {
                 Row(Modifier.fillMaxWidth()) {
                     listOf("日", "一", "二", "三", "四", "五", "六").forEach {
-                        Text(it, Modifier.weight(1f).padding(vertical = 4.dp), textAlign = TextAlign.Center, color = Color.Gray, fontSize = 12.sp)
+                        Text(it, Modifier.weight(1f).padding(vertical = 4.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -150,18 +156,30 @@ internal fun CalendarScreen(
                                 val lunar = lunarDates[date.toString()].orEmpty()
                                 val dayLabel = calendarDisplayLabel(date, lunar, lunarDates)
                                 Column(
-                                    Modifier.fillMaxSize().background(if (date == selected) Color(0xFFE8F3EF) else Color.Transparent, RoundedCornerShape(8.dp))
+                                    Modifier.fillMaxSize().background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
                                         .pointerInput(date) {
                                             detectTapGestures(
                                                 onTap = { onSelect(date) }, onLongPress = { onLongPress(date) }
                                             )
+                                        }.semantics(mergeDescendants = true) {
+                                            contentDescription = buildString {
+                                                append("${date.year}年${date.monthValue}月${date.dayOfMonth}日")
+                                                append("，${listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[date.dayOfWeek.value - 1]}")
+                                                if (dayLabel.isNotBlank()) append("，农历或节日：$dayLabel")
+                                                append("，班次：${shift.name}")
+                                                if (shift.start.isNotBlank() && shift.end.isNotBlank()) append("，${shift.start}至${shift.end}")
+                                                if (date.toString() in data.overrides) append("，单日调整")
+                                                if (date == selected) append("，已选中")
+                                                if (date == today) append("，今天")
+                                            }
+                                            role = Role.Button
                                         }.padding(horizontal = 1.dp, vertical = 0.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Box(Modifier.fillMaxWidth().weight(0.55f), contentAlignment = Alignment.BottomCenter) {
                                         val weekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
                                         Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (weekend) Color(0xFFE34B4B) else Color(0xFF222222),
+                                            color = if (weekend) Color(0xFFE34B4B) else MaterialTheme.colorScheme.onSurface,
                                             fontSize = dateFontSize.sp, lineHeight = (dateFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.20f), contentAlignment = Alignment.Center) {
@@ -186,7 +204,7 @@ internal fun CalendarScreen(
                 }
             }
         }
-        Text("$selected 班次", Modifier.padding(top = 8.dp), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (!compactCalendar) Text("$selected 班次", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         val chosen = data.shiftById(ScheduleCalculator.shiftFor(data, selected))
             ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
         Card(Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -380,7 +398,9 @@ internal fun ReminderScreen(
 internal fun ProfileScreen(
     modifier: Modifier, onExport: () -> Unit, onImport: () -> Unit,
     dateFontSize: Float, lunarFontSize: Float, shiftFontSize: Float,
-    onDateFontSize: (Float) -> Unit, onLunarFontSize: (Float) -> Unit, onShiftFontSize: (Float) -> Unit
+    onDateFontSize: (Float) -> Unit, onLunarFontSize: (Float) -> Unit, onShiftFontSize: (Float) -> Unit,
+    themeMode: String, compactCalendar: Boolean,
+    onThemeMode: (String) -> Unit, onCompactCalendar: (Boolean) -> Unit
 ) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
 ) {
@@ -389,6 +409,19 @@ internal fun ProfileScreen(
     FontSizeSetting("公历日期字体", dateFontSize, 12f, 28f, onDateFontSize)
     FontSizeSetting("农历字体", lunarFontSize, 8f, 18f, onLunarFontSize)
     FontSizeSetting("班次字体", shiftFontSize, 8f, 22f, onShiftFontSize)
+    Text("主题模式", style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
+            androidx.compose.material3.FilterChip(selected = themeMode == mode, onClick = { onThemeMode(mode) }, label = { Text(label) })
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text("月历简洁模式", style = MaterialTheme.typography.titleSmall)
+            Text("隐藏班次统计图例和选中日期详情，保留公历、农历与班次。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        androidx.compose.material3.Switch(checked = compactCalendar, onCheckedChange = onCompactCalendar)
+    }
     Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = Color.Gray)
     Text("数据备份", style = MaterialTheme.typography.titleMedium)
     Text("导出包含班次、循环、起点、持续天数和单日调整。恢复备份会替换当前数据。", color = Color.Gray)
