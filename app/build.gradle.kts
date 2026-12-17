@@ -2,6 +2,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+    id("com.google.dagger.hilt.android")
 }
 
 android {
@@ -11,7 +13,9 @@ android {
         applicationId = "com.ztesfyfi.myschedule"
         minSdk = 26
         targetSdk = 35
-        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 50
+        // The workflow always supplies the monotonically increasing GitHub Actions run number.
+        // 92 is the next build after the latest published build (91), for local builds only.
+        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 92
         versionCode = buildNumber
         versionName = "1.${buildNumber}.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -52,6 +56,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("com.google.dagger:hilt-android:2.55")
+    ksp("com.google.dagger:hilt-compiler:2.55")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
