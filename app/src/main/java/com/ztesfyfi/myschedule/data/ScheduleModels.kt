@@ -1,6 +1,8 @@
 package com.ztesfyfi.myschedule.data
 
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.Duration
 import java.util.UUID
 
 const val UNASSIGNED_SHIFT_ID = "unassigned"
@@ -11,7 +13,18 @@ data class Shift(
     val start: String = "",
     val end: String = "",
     val color: Long = 0xFF777777
-)
+) {
+    /** Shift length in minutes; an end time not later than the start is treated as next day. */
+    val durationMinutes: Int?
+        get() {
+            if (start.isBlank() && end.isBlank()) return null
+            require(start.isNotBlank() && end.isNotBlank()) { "班次开始和结束时间必须同时填写" }
+            val startTime = LocalTime.parse(start)
+            val endTime = LocalTime.parse(end)
+            val minutes = Duration.between(startTime, endTime).toMinutes()
+            return (if (minutes <= 0) minutes + 24 * 60 else minutes).toInt()
+        }
+}
 
 data class ScheduleData(
     val shifts: List<Shift> = defaultShifts(),
@@ -30,6 +43,12 @@ data class ScheduleData(
         require(shifts.map { it.id }.distinct().size == shifts.size) { "班次 ID 重复" }
         require(shifts.map { it.name }.distinct().size == shifts.size) { "班次名称不能重复" }
         require(shifts.all { it.name.isNotBlank() && it.name.length <= 20 && ',' !in it.name && '\n' !in it.name }) { "班次名称应为 1–20 个字符，且不能包含逗号或换行" }
+        shifts.forEach { shift ->
+            require((shift.start.isBlank() && shift.end.isBlank()) || (shift.start.isNotBlank() && shift.end.isNotBlank())) {
+                "班次开始和结束时间必须同时填写"
+            }
+            require(runCatching { shift.durationMinutes }.isSuccess) { "班次时间格式无效" }
+        }
         require(cycle.all { id -> shifts.any { it.id == id } }) { "循环班表包含已删除班次" }
         require(overrides.all { (date, id) -> runCatching { LocalDate.parse(date) }.isSuccess && shiftById(id) != null }) { "单日调整包含无效日期或班次" }
         require(durationDays in 1..3650) { "排班持续天数应在 1–3650 天之间" }
