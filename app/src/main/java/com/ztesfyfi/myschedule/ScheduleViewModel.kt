@@ -3,6 +3,8 @@ package com.ztesfyfi.myschedule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ztesfyfi.myschedule.data.ScheduleData
+import com.ztesfyfi.myschedule.data.DisplaySettings
+import com.ztesfyfi.myschedule.data.DisplaySettingsRepository
 import com.ztesfyfi.myschedule.data.ScheduleRepository
 import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.lunar.HkoLunarCalendar
@@ -20,18 +22,20 @@ data class ScheduleUiState(
     val data: ScheduleData = ScheduleData(),
     val lunarDates: Map<String, String> = emptyMap(),
     val syncingLunar: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val displaySettings: DisplaySettings = DisplaySettings()
 )
 
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
     private val repository: ScheduleRepository,
-    private val lunar: HkoLunarCalendar
+    private val lunar: HkoLunarCalendar,
+    private val displaySettingsRepository: DisplaySettingsRepository
 ) : ViewModel() {
     private val localState = MutableStateFlow(ScheduleUiState())
 
-    val state = combine(repository.data, localState) { data, local ->
-        local.copy(data = data)
+    val state = combine(repository.data, displaySettingsRepository.settings, localState) { data, settings, local ->
+        local.copy(data = data, displaySettings = settings)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleUiState())
 
     init {
@@ -60,6 +64,10 @@ class ScheduleViewModel @Inject constructor(
     fun restoreOverrides(dates: Collection<LocalDate>) = action { repository.restoreOverrides(dates) }
     fun export(data: ScheduleData): String = repository.export(data)
     fun importBackup(json: String) = action { repository.importBackup(json) }
+
+    fun setDateFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setDateFontSize(value) }
+    fun setLunarFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setLunarFontSize(value) }
+    fun setShiftFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setShiftFontSize(value) }
 
     fun consumeMessage() { localState.value = localState.value.copy(message = null) }
 
