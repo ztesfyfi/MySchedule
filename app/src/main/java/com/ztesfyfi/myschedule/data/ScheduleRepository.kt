@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import org.json.JSONObject
 
-private val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
+internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
 private val schemaKey = intPreferencesKey("schema_version")
 private val payloadKey = stringPreferencesKey("schedule_json")
 
