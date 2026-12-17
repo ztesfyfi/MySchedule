@@ -141,6 +141,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     }
 
     private suspend fun transform(block: (ScheduleData) -> ScheduleData): ScheduleData {
+        migrateLegacyIfNeeded()
         var result: ScheduleData? = null
         dataStore.edit { prefs ->
             val next = block(decode(prefs[schemaKey], prefs[payloadKey])).validateAndGet()
