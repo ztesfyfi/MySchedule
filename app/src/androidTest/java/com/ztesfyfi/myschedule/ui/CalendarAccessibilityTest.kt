@@ -13,6 +13,7 @@ import com.ztesfyfi.myschedule.data.ScheduleData
 import com.ztesfyfi.myschedule.data.Shift
 import java.time.LocalDate
 import java.time.YearMonth
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +59,6 @@ class CalendarAccessibilityTest {
         composeRule.onNodeWithText("早班 31").assertDoesNotExist()
         composeRule.onNodeWithText("上个月").assertExists()
         composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).performClick()
-        composeRule.runOnIdle { assert(selectedDate == LocalDate.of(2026, 12, 1)) }
+        composeRule.runOnIdle { assertEquals(LocalDate.of(2026, 12, 1), selectedDate) }
     }
 }
