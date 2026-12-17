@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dagger.hilt.android.AndroidEntryPoint
+import com.ztesfyfi.myschedule.data.ScheduleStatistics
 import com.ztesfyfi.myschedule.ui.CalendarScreen
 import com.ztesfyfi.myschedule.ui.CycleDialog
 import com.ztesfyfi.myschedule.ui.DayAdjustDialog
@@ -114,6 +115,22 @@ private fun ScheduleApp() {
             }
         }
     }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { target ->
+            scope.launch {
+                runCatching {
+                    val csv = ScheduleStatistics.monthlyCsv(state.data, month)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(target)?.use { output ->
+                            output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                            output.write(csv.toByteArray(Charsets.UTF_8))
+                        } ?: error("无法创建 CSV 文件")
+                    }
+                }.onFailure { Toast.makeText(context, "CSV 导出失败：${it.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { source ->
             scope.launch {
@@ -143,7 +160,8 @@ private fun ScheduleApp() {
             1 -> ShiftScreen(Modifier.padding(padding), state.data.shifts,
                 onAdd = { showAddShift = true }, onEdit = { editingShiftId = it.id }, onDelete = { deletingShiftId = it.id })
             2 -> ReminderScreen(Modifier.padding(padding))
-            3 -> StatsScreen(Modifier.padding(padding), state.data, month, onMonth = { monthText = it.toString() })
+            3 -> StatsScreen(Modifier.padding(padding), state.data, month, onMonth = { monthText = it.toString() },
+                onExportCsv = { csvLauncher.launch("MySchedule-${month}.csv") })
             else -> ProfileScreen(
                 Modifier.padding(padding),
                 onExport = { exportLauncher.launch("MySchedule-backup-${LocalDate.now()}.json") },
