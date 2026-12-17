@@ -70,8 +70,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          LATEST_MINOR=$(gh release list --limit 100 --json tagName \
-            | jq -r '[.[] | .tagName | select(test("^v2\\.[0-9]+\\.0$")) | capture("^v2\\.(?<minor>[0-9]+)\\.0$").minor | tonumber] | max // -1')
+          LATEST_MINOR=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '[add[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v2\\.[0-9]+\\.0$")) | capture("^v2\\.(?<minor>[0-9]+)\\.0$").minor | tonumber] | max // -1')
           VERSION_MINOR=$((LATEST_MINOR + 1))
           VERSION_NAME="2.${VERSION_MINOR}.0"
           echo "VERSION_MINOR=${VERSION_MINOR}" >> "$GITHUB_ENV"
@@ -96,10 +96,18 @@ jobs:
           gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
             --title "我的排班 ${VERSION_NAME}（Build ${GITHUB_RUN_NUMBER}）" \
             --notes "Android 正式签名 APK。版本：${VERSION_NAME}；构建编号：${GITHUB_RUN_NUMBER}。"
-          gh release list --limit 100 --exclude-drafts --exclude-pre-releases --json tagName \
-            | jq -r '.[10:][].tagName' \
-            | while read -r old_tag; do
-                [ -n "$old_tag" ] || continue
-                echo "删除旧 Release：$old_tag"
-                gh release delete "$old_tag" --yes --cleanup-tag
-              done
+          RELEASES_JSON=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq 'add')
+          # Remove obsolete build-suffixed releases; they are not semantic app versions.
+          jq -r '.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.0-build\\.[0-9]+$")) | .tag_name' \
+            <<< "$RELEASES_JSON" | while read -r old_tag; do
+              [ -n "$old_tag" ] || continue
+              echo "删除旧构建标签 Release：$old_tag"
+              gh release delete "$old_tag" --yes --cleanup-tag || true
+            done
+          # Retain the newest 10 canonical v2.x.0 releases only.
+          jq -r '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v2\\.[0-9]+\\.0$"))] | .[10:][]' \
+            <<< "$RELEASES_JSON" | while read -r old_tag; do
+              [ -n "$old_tag" ] || continue
+              echo "删除超出保留数量的正式 Release：$old_tag"
+              gh release delete "$old_tag" --yes --cleanup-tag
+            done
