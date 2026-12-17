@@ -23,7 +23,7 @@ jobs:
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon
 
   release:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-latest
     steps:
@@ -54,8 +54,20 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Determine next release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          LATEST_MINOR=$(gh release list --limit 100 --json tagName \
+            | jq -r '[.[] | .tagName | select(test("^v2\\.[0-9]+\\.0-build\\.[0-9]+$")) | capture("^v2\\.(?<minor>[0-9]+)\\.0-build\\.[0-9]+$").minor | tonumber] | max // -1')
+          VERSION_MINOR=$((LATEST_MINOR + 1))
+          VERSION_NAME="2.${VERSION_MINOR}.0"
+          echo "VERSION_MINOR=${VERSION_MINOR}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "Preparing release ${VERSION_NAME}"
       - name: Build signed release APK
-        run: ./gradlew assembleRelease -PbuildNumber="$GITHUB_RUN_NUMBER" --no-daemon
+        run: ./gradlew assembleRelease -PbuildNumber="$GITHUB_RUN_NUMBER" -PversionMinor="$VERSION_MINOR" --no-daemon
       - name: Verify release APK signature and lunar data
         run: |
           set -euo pipefail
@@ -68,9 +80,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION_INDEX=$((GITHUB_RUN_NUMBER - 102))
-          if (( VERSION_INDEX < 0 )); then VERSION_INDEX=0; fi
-          VERSION_NAME="2.${VERSION_INDEX}.0"
           test -n "$VERSION_NAME"
           TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
