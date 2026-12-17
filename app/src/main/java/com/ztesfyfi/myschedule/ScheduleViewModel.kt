@@ -1,15 +1,16 @@
 package com.ztesfyfi.myschedule
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.google.dagger.hilt.android.lifecycle.HiltViewModel
 import com.ztesfyfi.myschedule.data.ScheduleData
 import com.ztesfyfi.myschedule.data.ScheduleRepository
 import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.lunar.HkoLunarCalendar
+import dagger.hilt.android.lifecycle
 import java.time.LocalDate
 import java.time.YearMonth
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -23,9 +24,11 @@ data class ScheduleUiState(
     val message: String? = null
 )
 
-class ScheduleViewModel(context: Context) : ViewModel() {
-    private val repository = ScheduleRepository(context)
-    private val lunar = HkoLunarCalendar(context)
+@HiltViewModel
+class ScheduleViewModel @Inject constructor(
+    private val repository: ScheduleRepository,
+    private val lunar: HkoLunarCalendar
+) : ViewModel() {
     private val localState = MutableStateFlow(ScheduleUiState())
 
     val state = combine(repository.data, localState) { data, local ->
@@ -68,14 +71,6 @@ class ScheduleViewModel(context: Context) : ViewModel() {
             }.onFailure {
                 localState.value = localState.value.copy(message = it.message ?: "操作失败，请重试")
             }
-        }
-    }
-
-    class Factory(private val context: Context) : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            require(modelClass.isAssignableFrom(ScheduleViewModel::class.java))
-            return ScheduleViewModel(context.applicationContext) as T
         }
     }
 }
