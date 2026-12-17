@@ -207,7 +207,7 @@ internal fun CalendarScreen(
         if (!compactCalendar) Text("$selected 班次", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         val chosen = data.shiftById(ScheduleCalculator.shiftFor(data, selected))
             ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
-        Card(Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        if (!compactCalendar) Card(Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.background(shiftColor(chosen), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(chosen.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -227,7 +227,7 @@ internal fun CalendarScreen(
 private fun ShiftCountChip(shift: Shift, count: Int) {
     Row(Modifier.background(shiftColor(shift).copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(shift.name, color = shiftColor(shift), fontSize = 10.sp, maxLines = 1)
-        Text(" $count", color = Color.Gray, fontSize = 10.sp)
+        Text(" $count", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
     }
 }
 
@@ -237,7 +237,7 @@ internal fun ShiftScreen(modifier: Modifier, shifts: List<Shift>, onAdd: () -> U
         Text("我的班次", style = MaterialTheme.typography.headlineSmall)
         Text("建立班次后，可将它们编入循环班表。", Modifier.padding(vertical = 10.dp), color = Color.Gray)
         shifts.forEach { shift ->
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(14.dp).background(shiftColor(shift), androidx.compose.foundation.shape.CircleShape))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
