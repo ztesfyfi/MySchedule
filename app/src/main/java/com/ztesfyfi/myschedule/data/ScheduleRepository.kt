@@ -131,12 +131,12 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(overrides = current.overrides - dates.map(LocalDate::toString).toSet())
     }
 
-    fun export(data: ScheduleData): String = JSONObject().put("format", "myschedule").put("version", 1)
+    fun export(data: ScheduleData): String = JSONObject().put("format", "myschedule").put("version", 2)
         .put("data", JSONObject(encode(data))).toString(2)
 
     suspend fun importBackup(json: String): ScheduleData {
         val root = JSONObject(json)
-        require(root.optString("format") == "myschedule" && root.optInt("version") == 1) { "不是有效的我的排班备份文件" }
+        require(root.optString("format") == "myschedule" && root.optInt("version") in 1..2) { "不是有效的我的排班备份文件，或版本暂不支持" }
         val imported = decode(root.getJSONObject("data")).validateAndGet()
         return transform { imported }
     }
