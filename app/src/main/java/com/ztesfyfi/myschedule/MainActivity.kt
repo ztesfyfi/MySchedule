@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dagger.hilt.android.AndroidEntryPoint
 import com.ztesfyfi.myschedule.ui.CalendarScreen
 import com.ztesfyfi.myschedule.ui.CycleDialog
 import com.ztesfyfi.myschedule.ui.DayAdjustDialog
@@ -50,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,7 +78,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ScheduleApp() {
     val context = LocalContext.current
-    val vm: ScheduleViewModel = viewModel(factory = ScheduleViewModel.Factory(context))
+    val vm: ScheduleViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
