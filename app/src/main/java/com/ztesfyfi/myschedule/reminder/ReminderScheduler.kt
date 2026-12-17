@@ -32,6 +32,10 @@ object ReminderScheduler {
     private const val CHANNEL_ID = "shift_reminders"
 
     fun scheduleNext(context: Context, hour: Int, minute: Int) {
+        enqueue(context, hour, minute, ExistingWorkPolicy.REPLACE)
+    }
+
+    private fun enqueue(context: Context, hour: Int, minute: Int, policy: ExistingWorkPolicy) {
         val now = LocalDateTime.now()
         var next = now.toLocalDate().atTime(LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59)))
         if (!next.isAfter(now)) next = next.plusDays(1)
@@ -39,7 +43,7 @@ object ReminderScheduler {
         val request = OneTimeWorkRequestBuilder<ShiftReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, policy, request)
     }
 
     fun cancel(context: Context) {
@@ -47,7 +51,7 @@ object ReminderScheduler {
     }
 
     internal fun scheduleFromWorker(context: Context, hour: Int, minute: Int) =
-        scheduleNext(context, hour, minute)
+        enqueue(context, hour, minute, ExistingWorkPolicy.APPEND_OR_REPLACE)
 
     internal fun showTomorrowShift(context: Context) {
         val settings = runBlocking {
