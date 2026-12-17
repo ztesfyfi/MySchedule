@@ -68,7 +68,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION_NAME="1.${GITHUB_RUN_NUMBER}.0"
+          VERSION_INDEX=$((GITHUB_RUN_NUMBER - 102))
+          if (( VERSION_INDEX < 0 )); then VERSION_INDEX=0; fi
+          VERSION_NAME="2.${VERSION_INDEX}.0"
           test -n "$VERSION_NAME"
           TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
