@@ -13,12 +13,11 @@ android {
         applicationId = "com.ztesfyfi.myschedule"
         minSdk = 26
         targetSdk = 35
-        // versionCode follows the monotonically increasing CI build number.
-        // Version name restarts at 2.0.0 on build 102, then advances 2.1.0, 2.2.0...
-        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 102
-        val versionIndex = (buildNumber - 102).coerceAtLeast(0)
+        // CI build number remains monotonic; semantic release version advances only on manual releases.
+        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 1
+        val versionMinor = providers.gradleProperty("versionMinor").orNull?.toIntOrNull() ?: 0
         versionCode = buildNumber
-        versionName = "2.${versionIndex}.0"
+        versionName = "2.${versionMinor.coerceAtLeast(0)}.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
