@@ -2,6 +2,8 @@ package com.ztesfyfi.myschedule.lunar
 
 import android.content.Context
 import androidx.core.content.edit
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
@@ -45,7 +47,7 @@ object LunarSyncPolicy {
         lastSyncEpochDay != null && now.toEpochDay() - lastSyncEpochDay in 0 until SYNC_INTERVAL_DAYS
 }
 
-class HkoLunarCalendar(context: Context) {
+class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("myschedule", Context.MODE_PRIVATE)
     private val mutex = Mutex()
