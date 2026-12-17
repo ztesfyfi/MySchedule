@@ -2,12 +2,11 @@ package com.ztesfyfi.myschedule
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.dagger.hilt.android.lifecycle.HiltViewModel
 import com.ztesfyfi.myschedule.data.ScheduleData
 import com.ztesfyfi.myschedule.data.ScheduleRepository
 import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.lunar.HkoLunarCalendar
-import dagger.hilt.android.lifecycle
+import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
