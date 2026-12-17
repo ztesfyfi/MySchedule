@@ -13,11 +13,12 @@ android {
         applicationId = "com.ztesfyfi.myschedule"
         minSdk = 26
         targetSdk = 35
-        // The workflow always supplies the monotonically increasing GitHub Actions run number.
-        // 92 is the next build after the latest published build (91), for local builds only.
-        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 92
+        // versionCode follows the monotonically increasing CI build number.
+        // Version name restarts at 2.0.0 on build 102, then advances 2.1.0, 2.2.0...
+        val buildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 102
+        val versionIndex = (buildNumber - 102).coerceAtLeast(0)
         versionCode = buildNumber
-        versionName = "1.${buildNumber}.0"
+        versionName = "2.${versionIndex}.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
