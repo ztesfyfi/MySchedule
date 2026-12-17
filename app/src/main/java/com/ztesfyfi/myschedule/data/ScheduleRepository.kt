@@ -10,12 +10,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import java.io.IOException
 import java.time.LocalDate
-import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
@@ -155,45 +153,14 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     companion object {
         private const val CURRENT_SCHEMA = 2
 
-        private fun stableId(name: String): String = UUID.nameUUIDFromBytes("shift:$name".toByteArray()).toString()
+        private fun stableId(name: String): String = ScheduleCodec.stableId(name)
 
-        fun encode(data: ScheduleData): String = JSONObject().apply {
-            put("anchor", data.anchor.toString())
-            put("durationDays", data.durationDays)
-            put("cycle", JSONArray(data.cycle))
-            put("overrides", JSONObject(data.overrides))
-            put("shifts", JSONArray().apply {
-                data.shifts.forEach { shift ->
-                    put(JSONObject().apply {
-                        put("id", shift.id); put("name", shift.name); put("start", shift.start)
-                        put("end", shift.end); put("color", shift.color)
-                    })
-                }
-            })
-        }.toString()
+        fun encode(data: ScheduleData): String = ScheduleCodec.encode(data)
 
-        fun decode(root: JSONObject): ScheduleData {
-            val shiftsJson = root.optJSONArray("shifts") ?: JSONArray()
-            val shifts = (0 until shiftsJson.length()).map { index ->
-                val item = shiftsJson.getJSONObject(index)
-                Shift(item.getString("id"), item.getString("name"), item.optString("start"), item.optString("end"), item.optLong("color", 0xFF777777))
-            }
-            val cycleJson = root.optJSONArray("cycle") ?: JSONArray()
-            val cycle = (0 until cycleJson.length()).map { cycleJson.getString(it) }
-            val overrideObj = root.optJSONObject("overrides") ?: JSONObject()
-            val overrides = overrideObj.keys().asSequence().associateWith { overrideObj.getString(it) }
-            val data = ScheduleData(
-                shifts, cycle,
-                runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now()),
-                root.optInt("durationDays", 365), overrides
-            )
-            // Old versions may contain stale references. Drop only stale override values;
-            // unknown cycle entries remain visible as validation errors instead of silently changing phase.
-            return data.copy(overrides = overrides.filterValues { id -> shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID })
-        }
+        fun decode(root: JSONObject): ScheduleData = ScheduleCodec.decode(root)
 
         private fun decode(schema: Int?, payload: String?): ScheduleData =
-            if (schema == CURRENT_SCHEMA && payload != null) decode(JSONObject(payload)) else ScheduleData()
+            if (schema == CURRENT_SCHEMA && payload != null) ScheduleCodec.decode(JSONObject(payload)) else ScheduleData()
     }
 }
 
