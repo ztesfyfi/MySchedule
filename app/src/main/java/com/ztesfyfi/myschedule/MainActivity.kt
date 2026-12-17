@@ -159,7 +159,7 @@ private fun ScheduleApp() {
             )
             1 -> ShiftScreen(Modifier.padding(padding), state.data.shifts,
                 onAdd = { showAddShift = true }, onEdit = { editingShiftId = it.id }, onDelete = { deletingShiftId = it.id })
-            2 -> ReminderScreen(Modifier.padding(padding))
+            2 -> ReminderScreen(Modifier.padding(padding), state.reminderSettings, onSave = vm::saveReminder)
             3 -> StatsScreen(Modifier.padding(padding), state.data, month, onMonth = { monthText = it.toString() },
                 onExportCsv = { csvLauncher.launch("MySchedule-${month}.csv") })
             else -> ProfileScreen(
