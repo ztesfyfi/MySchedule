@@ -80,7 +80,7 @@ internal fun ProfileScreen(
     themeMode: String, compactCalendar: Boolean,
     onThemeMode: (String) -> Unit, onCompactCalendar: (Boolean) -> Unit
 ) = Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScheduleDimens.screenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)
 ) {
     Text("我的", style = MaterialTheme.typography.headlineSmall)
     Text("显示设置", style = MaterialTheme.typography.titleMedium)
