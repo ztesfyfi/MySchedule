@@ -99,8 +99,13 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
         .build()
     private val bundledLunarDates: Map<String, String> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         runCatching {
+            val supported = LunarSyncPolicy.supportedMonths()
             appContext.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use {
-                LunarMonthIndexCodec.toDailyLabels(it.readText())
+                LunarMonthIndexCodec.toDailyLabels(
+                    it.readText(),
+                    rangeStart = supported.start.atDay(1),
+                    rangeEnd = supported.endInclusive.atEndOfMonth()
+                )
             }
         }.getOrDefault(emptyMap())
     }
