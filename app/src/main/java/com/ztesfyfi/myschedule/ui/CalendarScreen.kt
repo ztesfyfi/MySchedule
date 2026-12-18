@@ -158,7 +158,7 @@ internal fun CalendarScreen(
                                             if (date == selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                                             else Modifier
                                         )
-                                        .semantics { selected = date == selected }
+                                        .semantics { this.selected = date == selected }
                                         .pointerInput(date) {
                                             detectTapGestures(
                                                 onTap = { onSelect(date) }, onLongPress = { onLongPress(date) }
