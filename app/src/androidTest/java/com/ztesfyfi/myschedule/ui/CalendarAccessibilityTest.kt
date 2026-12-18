@@ -2,7 +2,16 @@ package com.ztesfyfi.myschedule.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -61,4 +70,45 @@ class CalendarAccessibilityTest {
         composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).performClick()
         composeRule.runOnIdle { assertEquals(LocalDate.of(2026, 12, 1), selectedDate) }
     }
+    @Test
+    fun smallWidthAndLargeFontKeepScrollableLegendAndSelectedDateVisible() {
+        val shifts = (1..8).map { index ->
+            Shift("shift$index", "班次$index", color = (0xFF000000L + index * 0x00111111L))
+        }
+        val data = ScheduleData(
+            shifts = shifts,
+            cycle = shifts.map { it.id },
+            anchor = LocalDate.of(2026, 12, 1),
+            durationDays = shifts.size
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1.5f)) {
+                MaterialTheme(colorScheme = lightColorScheme()) {
+                    Box(Modifier.width(320.dp).height(700.dp)) {
+                        CalendarScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            data = data,
+                            month = YearMonth.of(2026, 12),
+                            selected = LocalDate.of(2026, 12, 1),
+                            lunarDates = emptyMap(),
+                            syncing = false,
+                            onSelect = {},
+                            onMonth = {},
+                            onEdit = {},
+                            onLongPress = {},
+                            dateFontSize = 25f,
+                            lunarFontSize = 10f,
+                            shiftFontSize = 10f
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("班次统计，可横向滚动").assertExists()
+        composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).assertIsSelected()
+        composeRule.onNodeWithText("班次8 4").assertExists()
+    }
+
 }
