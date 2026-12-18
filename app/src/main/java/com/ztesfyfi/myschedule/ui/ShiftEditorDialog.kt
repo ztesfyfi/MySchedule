@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalTime
@@ -52,8 +53,14 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
 
     fun chooseTime(initial: String, onPicked: (String) -> Unit) {
         val parsed = runCatching { LocalTime.parse(initial) }.getOrDefault(LocalTime.of(7, 0))
+        val dialogTheme = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+            android.R.style.Theme_Material_Dialog_Alert
+        } else {
+            android.R.style.Theme_Material_Light_Dialog_Alert
+        }
         TimePickerDialog(
             context,
+            dialogTheme,
             { _, hour, minute -> onPicked(String.format(Locale.ROOT, "%02d:%02d", hour, minute)) },
             parsed.hour,
             parsed.minute,
