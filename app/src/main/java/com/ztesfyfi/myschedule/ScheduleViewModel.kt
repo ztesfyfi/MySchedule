@@ -20,13 +20,18 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class ScheduleDialog { CYCLE, DAY_ADJUST, ADD_SHIFT, EDIT_SHIFT, DELETE_SHIFT, IMPORT_CONFIRM }
+
 data class ScheduleUiState(
     val data: ScheduleData = ScheduleData(),
     val lunarDates: Map<String, String> = emptyMap(),
     val syncingLunar: Boolean = false,
     val message: String? = null,
     val displaySettings: DisplaySettings = DisplaySettings(),
-    val reminderSettings: ReminderSettings = ReminderSettings()
+    val reminderSettings: ReminderSettings = ReminderSettings(),
+    val dialog: ScheduleDialog? = null,
+    val dialogShiftId: String? = null,
+    val pendingImport: String? = null
 )
 
 @HiltViewModel
@@ -67,7 +72,26 @@ class ScheduleViewModel @Inject constructor(
     fun setOverride(date: LocalDate, shiftId: String?) = action { repository.setOverride(date, shiftId) }
     fun restoreOverrides(dates: Collection<LocalDate>) = action { repository.restoreOverrides(dates) }
     fun export(data: ScheduleData): String = repository.export(data)
-    fun importBackup(json: String) = action { repository.importBackup(json) }
+    fun importBackup(json: String) = action(successMessage = "备份恢复成功") { repository.importBackup(json) }
+
+    fun showDialog(dialog: ScheduleDialog, shiftId: String? = null) {
+        localState.value = localState.value.copy(dialog = dialog, dialogShiftId = shiftId)
+    }
+
+    fun dismissDialog() {
+        localState.value = localState.value.copy(dialog = null, dialogShiftId = null, pendingImport = null)
+    }
+
+    fun setPendingImport(json: String?) {
+        localState.value = localState.value.copy(
+            pendingImport = json,
+            dialog = if (json == null) null else ScheduleDialog.IMPORT_CONFIRM
+        )
+    }
+
+    fun reportMessage(message: String) {
+        localState.value = localState.value.copy(message = message)
+    }
 
     fun saveReminder(settings: ReminderSettings) = viewModelScope.launch { reminderRepository.save(settings) }
 
@@ -79,10 +103,10 @@ class ScheduleViewModel @Inject constructor(
 
     fun consumeMessage() { localState.value = localState.value.copy(message = null) }
 
-    private fun action(block: suspend () -> ScheduleData) {
+    private fun action(successMessage: String = "已保存", block: suspend () -> ScheduleData) {
         viewModelScope.launch {
             runCatching { block() }.onSuccess {
-                localState.value = localState.value.copy(message = "已保存")
+                localState.value = localState.value.copy(message = successMessage)
             }.onFailure {
                 localState.value = localState.value.copy(message = it.message ?: "操作失败，请重试")
             }
