@@ -38,6 +38,7 @@ import com.ztesfyfi.myschedule.ui.CalendarScreen
 import com.ztesfyfi.myschedule.ui.CycleDialog
 import com.ztesfyfi.myschedule.ui.DayAdjustDialog
 import com.ztesfyfi.myschedule.ui.DeleteShiftDialog
+import com.ztesfyfi.myschedule.ui.ImportConfirmDialog
 import com.ztesfyfi.myschedule.ui.ReminderScreen
 import com.ztesfyfi.myschedule.ui.ScheduleNavigationBar
 import com.ztesfyfi.myschedule.ui.ScheduleTopBar
@@ -201,4 +202,5 @@ private fun ScheduleApp() {
         if (json != null) ImportConfirmDialog(onDismiss = vm::dismissDialog, onConfirm = {
             vm.importBackup(json); vm.dismissDialog()
         })
-    }}
+    }
+}
