@@ -50,7 +50,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,12 +99,12 @@ internal fun ProfileScreen(
         }
         androidx.compose.material3.Switch(checked = compactCalendar, onCheckedChange = onCompactCalendar)
     }
-    Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = Color.Gray)
+    Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text("数据备份", style = MaterialTheme.typography.titleMedium)
-    Text("导出包含班次、循环、起点、持续天数和单日调整。恢复备份会替换当前数据。", color = Color.Gray)
+    Text("导出包含班次、循环、起点、持续天数和单日调整。恢复备份会替换当前数据。", color = MaterialTheme.colorScheme.onSurfaceVariant)
     androidx.compose.material3.Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("导出 JSON 备份") }
     androidx.compose.material3.OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("从备份恢复") }
-    Text("农历数据：内置本年度至两年后；显示月份会按需与香港天文台同步，成功同步后 30 天内不重复请求。离线时使用最近缓存。", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+    Text("农历数据：内置本年度至两年后；显示月份会按需与香港天文台同步，成功同步后 30 天内不重复请求。离线时使用最近缓存。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 
@@ -114,7 +113,7 @@ private fun FontSizeSetting(label: String, value: Float, min: Float, max: Float,
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label)
-            Text("${value.toInt()} sp", color = Color.Gray)
+            Text("${value.toInt()} sp", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         androidx.compose.material3.Slider(value = value, onValueChange = onChange, valueRange = min..max, steps = (max - min).toInt() - 1)
     }
