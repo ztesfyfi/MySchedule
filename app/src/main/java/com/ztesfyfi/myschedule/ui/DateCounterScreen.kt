@@ -137,7 +137,7 @@ internal fun DateCounterScreen(modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 CircularProgressIndicator()
             }
-        } else if (history.isEmpty()) {
+        } else if (mode == "lunar" && history.isEmpty()) {
             Text("农历历史数据尚未生成，请更新应用或重新构建。", color = MaterialTheme.colorScheme.error)
         }
 
