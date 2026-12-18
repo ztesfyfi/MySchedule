@@ -156,7 +156,7 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
 
     private fun loadBundledMonthIndex(): Map<String, String> = runCatching {
         appContext.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use {
-            LunarMonthIndexCodec.decode(it.readText())
+            LunarMonthIndexCodec.toDailyLabels(it.readText())
         }
     }.getOrDefault(emptyMap())
 
