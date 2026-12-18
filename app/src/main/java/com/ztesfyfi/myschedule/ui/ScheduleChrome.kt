@@ -79,13 +79,13 @@ internal fun ScheduleTopBar(tab: Int, onCycle: () -> Unit, onEdit: () -> Unit) {
     if (tab == 0) TopAppBar(title = { Text("我的排班") }, actions = {
         TextButton(onClick = onEdit) { Icon(Icons.Default.EditCalendar, null); Text("调整") }
         TextButton(onClick = onCycle) { Icon(Icons.Default.Tune, null); Text("循环") }
-    }) else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "计天数", "我的")[tab]) })
+    }) else TopAppBar(title = { Text(listOf("排班", "班次", "提醒", "统计", "我的")[tab]) })
 }
 
 @Composable
 internal fun ScheduleNavigationBar(tab: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("排班", "班次", "提醒", "统计", "计天数", "我的")
-    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.EventNote, Icons.Default.Notifications, Icons.Default.QueryStats, Icons.Default.DateRange, Icons.Default.Settings)
+    val labels = listOf("排班", "班次", "提醒", "统计", "我的")
+    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.EventNote, Icons.Default.Notifications, Icons.Default.QueryStats, Icons.Default.Settings)
     NavigationBar {
         labels.forEachIndexed { index, label ->
             NavigationBarItem(selected = tab == index, onClick = { onSelect(index) }, icon = { Icon(icons[index], label) }, label = { Text(label) })
