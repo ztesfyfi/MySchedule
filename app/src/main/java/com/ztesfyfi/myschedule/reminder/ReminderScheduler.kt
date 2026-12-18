@@ -30,6 +30,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
+internal object ReminderTiming {
+    fun triggerAt(startAt: LocalDateTime, minutesBefore: Int, now: LocalDateTime): LocalDateTime? {
+        if (!startAt.isAfter(now)) return null
+        val scheduled = startAt.minusMinutes(minutesBefore.coerceIn(0, 1440).toLong())
+        return if (scheduled.isAfter(now)) scheduled else now.plusSeconds(1)
+    }
+}
+
 object ReminderScheduler {
     private const val UNIQUE_WORK = "myschedule_upcoming_shift_reminder"
     private const val CHANNEL_ID = "shift_reminders"
@@ -74,9 +82,7 @@ object ReminderScheduler {
             val start = runCatching { shift.startTime }.getOrNull() ?: continue
             val startAt = date.atTime(start)
             if (!startAt.isAfter(now)) continue
-            val triggerAt = startAt.minusMinutes(minutesBefore.toLong()).let {
-                if (it.isAfter(now)) it else now.plusSeconds(1)
-            }
+            val triggerAt = ReminderTiming.triggerAt(startAt, minutesBefore, now) ?: continue
             return@runBlocking ReminderPlan(date, startAt, triggerAt)
         }
         null
