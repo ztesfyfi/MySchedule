@@ -30,6 +30,13 @@ import com.ztesfyfi.myschedule.data.ScheduleCodec
 import androidx.compose.ui.graphics.Color as ComposeColor
 import java.time.LocalDate
 
+private data class WidgetEntry(
+    val date: LocalDate,
+    val name: String,
+    val times: Pair<String, String>?,
+    val color: Int
+)
+
 class ScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val raw = context.getSharedPreferences("schedule_widget", Context.MODE_PRIVATE).getString("schedule_json", null)
@@ -37,7 +44,7 @@ class ScheduleWidget : GlanceAppWidget() {
         val today = LocalDate.now()
         val entries = listOf(today, today.plusDays(1)).map { date ->
             val shift = data?.let { ScheduleCalculator.shiftFor(it, date) }?.let { data?.shiftById(it) }
-            Triple(date, shift?.name ?: "暂无排班", shift?.let { it.start to it.end }, shift?.color?.toInt() ?: 0xFF777777.toInt())
+            WidgetEntry(date, shift?.name ?: "暂无排班", shift?.let { it.start to it.end }, shift?.color?.toInt() ?: 0xFF777777.toInt())
         }
         provideContent {
             Column(
@@ -50,13 +57,13 @@ class ScheduleWidget : GlanceAppWidget() {
                 entries.forEachIndexed { index, entry ->
                     Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                         Column(modifier = GlanceModifier.defaultWeight()) {
-                            Text(if (index == 0) "今天 · ${entry.first.monthValue}/${entry.first.dayOfMonth}" else "明天 · ${entry.first.monthValue}/${entry.first.dayOfMonth}", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp))
-                            val shiftColor = ComposeColor(entry.fourth)
+                            Text(if (index == 0) "今天 · ${entry.date.monthValue}/${entry.date.dayOfMonth}" else "明天 · ${entry.first.monthValue}/${entry.first.dayOfMonth}", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp))
+                            val shiftColor = ComposeColor(entry.color)
                             val textColor = if (android.graphics.Color.luminance(entry.fourth) >= 0.52f) ComposeColor(0xFF171717) else ComposeColor.White
-                            Text(entry.second, modifier = GlanceModifier.background(ColorProvider(day = shiftColor, night = shiftColor)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            Text(entry.name, modifier = GlanceModifier.background(ColorProvider(day = shiftColor, night = shiftColor)).padding(horizontal = 6.dp, vertical = 2.dp),
                                 style = TextStyle(color = ColorProvider(day = textColor, night = textColor), fontWeight = FontWeight.Bold, fontSize = 18.sp))
                         }
-                        val time = entry.third?.let { (start, end) -> if (start.isBlank() || end.isBlank()) "未设置时间" else "$start – $end" } ?: "休息 / 未排班"
+                        val time = entry.times?.let { (start, end) -> if (start.isBlank() || end.isBlank()) "未设置时间" else "$start – $end" } ?: "休息 / 未排班"
                         Text(time, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp))
                     }
                     if (index == 0) Spacer(GlanceModifier.size(10.dp))
