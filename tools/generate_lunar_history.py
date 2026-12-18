@@ -7,6 +7,7 @@ ChineseZodiac.com data is CC BY 4.0; attribution is embedded in the asset.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import datetime as dt
 import json
 import re
@@ -108,10 +109,14 @@ def hko_month_starts(year: int) -> list[tuple[dt.date, int, bool, int]]:
 
 
 def verify_with_hko(months: list[dict], start_year: int, end_year: int) -> int:
+    years = range(start_year, end_year + 1)
     hko_starts = []
-    for gregorian_year in range(start_year, end_year + 1):
-        hko_starts.extend(hko_month_starts(gregorian_year))
-        print(f"HKO {gregorian_year}: checked source calendar", flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(hko_month_starts, year): year for year in years}
+        for future in concurrent.futures.as_completed(futures):
+            year = futures[future]
+            hko_starts.extend(future.result())
+            print(f"HKO {year}: downloaded verification table", flush=True)
 
     # HKO labels identify the month and leap status. The lunar year advances
     # only at a non-leap first month; its number is the Gregorian year then.
