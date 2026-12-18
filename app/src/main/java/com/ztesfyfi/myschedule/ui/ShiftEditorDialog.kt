@@ -1,102 +1,145 @@
 package com.ztesfyfi.myschedule.ui
 
+import android.app.TimePickerDialog
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.EditCalendar
-import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.ztesfyfi.myschedule.BuildConfig
-import com.ztesfyfi.myschedule.data.ScheduleCalculator
-import com.ztesfyfi.myschedule.data.ScheduleData
-import com.ztesfyfi.myschedule.data.ScheduleStatistics
-import com.ztesfyfi.myschedule.data.Shift
-import com.ztesfyfi.myschedule.data.UNASSIGNED_SHIFT_ID
-import java.time.LocalDate
-import java.time.YearMonth
+import java.time.LocalTime
+import java.time.Duration
+import java.util.Locale
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalContext
 
-
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Shift) -> Unit) {
+    val context = LocalContext.current
     var name by rememberSaveable(shift?.id) { mutableStateOf(shift?.name.orEmpty()) }
     var start by rememberSaveable(shift?.id) { mutableStateOf(shift?.start.orEmpty()) }
     var end by rememberSaveable(shift?.id) { mutableStateOf(shift?.end.orEmpty()) }
     var color by rememberSaveable(shift?.id) { mutableLongStateOf(shift?.color ?: palette.first()) }
-    var error by rememberSaveable { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (shift == null) "新增班次" else "编辑班次") },
+    var error by rememberSaveable(shift?.id) { mutableStateOf("") }
+
+    fun chooseTime(initial: String, onPicked: (String) -> Unit) {
+        val parsed = runCatching { LocalTime.parse(initial) }.getOrDefault(LocalTime.of(7, 0))
+        TimePickerDialog(
+            context,
+            { _, hour, minute -> onPicked(String.format(Locale.ROOT, "%02d:%02d", hour, minute)) },
+            parsed.hour,
+            parsed.minute,
+            true
+        ).show()
+    }
+
+    val parsedStart = runCatching { LocalTime.parse(start) }.getOrNull()
+    val parsedEnd = runCatching { LocalTime.parse(end) }.getOrNull()
+    val duration = if (parsedStart != null && parsedEnd != null) {
+        val raw = Duration.between(parsedStart, parsedEnd).toMinutes()
+        if (raw <= 0) raw + 1440 else raw
+    } else null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (shift == null) "新增班次" else "编辑班次") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("班次名称") }, singleLine = true,
-                    supportingText = { Text("1–20 个字符，不能包含逗号或换行") })
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = "" },
+                    label = { Text("班次名称") },
+                    singleLine = true,
+                    supportingText = { Text("1–20 个字符，不能包含逗号或换行") }
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(start, { start = it.take(5) }, modifier = Modifier.weight(1f), label = { Text("开始时间") }, placeholder = { Text("07:00") }, singleLine = true)
-                    OutlinedTextField(end, { end = it.take(5) }, modifier = Modifier.weight(1f), label = { Text("结束时间") }, placeholder = { Text("15:00") }, singleLine = true)
+                    OutlinedTextField(
+                        value = start,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.weight(1f).clickable { chooseTime(start) { start = it; error = "" } },
+                        label = { Text("开始时间") },
+                        placeholder = { Text("不设置") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = end,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.weight(1f).clickable { chooseTime(end) { end = it; error = "" } },
+                        label = { Text("结束时间") },
+                        placeholder = { Text("不设置") },
+                        singleLine = true
+                    )
                 }
-                Text("结束时间早于开始时间时按跨夜处理。", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { start = ""; end = ""; error = "" }) { Text("清除时间") }
+                }
+                when {
+                    start.isBlank() && end.isBlank() ->
+                        Text("不设置时间：此班次不参与工时统计。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    start.isBlank() || end.isBlank() ->
+                        Text("开始和结束时间必须同时设置。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    parsedStart != null && parsedEnd != null && duration != null -> {
+                        val overnight = parsedEnd <= parsedStart
+                        val hours = duration / 60
+                        val minutes = duration % 60
+                        Text(
+                            (if (overnight) "跨夜班次 · 次日结束 · " else "当日结束 · ") +
+                                "时长 ${hours}小时${minutes}分钟",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (overnight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    else -> Text("时间无效，请重新选择。", color = MaterialTheme.colorScheme.error)
+                }
                 Text("选择颜色（128 色，覆盖赤橙黄绿青蓝紫）", fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     palette.forEach { candidate ->
                         Box(Modifier.size(28.dp).padding(1.dp)) {
-                            Box(Modifier.fillMaxWidth().size(26.dp).background(Color(candidate.toInt()), androidx.compose.foundation.shape.CircleShape)
-                                .clickable { color = candidate }) {
-                                if (color == candidate) Icon(Icons.Default.Close, null, modifier = Modifier.align(Alignment.Center).size(15.dp), tint = shiftContentColor(Color(candidate.toInt())))
+                            Box(
+                                Modifier.size(26.dp)
+                                    .background(Color(candidate.toInt()), CircleShape)
+                                    .clickable { color = candidate }
+                            ) {
+                                if (color == candidate) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "已选颜色",
+                                        modifier = Modifier.align(Alignment.Center).size(15.dp),
+                                        tint = shiftContentColor(Color(candidate.toInt()))
+                                    )
+                                }
                             }
                         }
                     }
@@ -104,14 +147,17 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            val clean = name.trim()
-            if (clean.isBlank() || clean.length > 20 || ',' in clean || '\n' in clean) error = "请输入有效班次名称"
-            else if (!validTime(start) || !validTime(end)) error = "时间格式应为 HH:mm"
-            else onSave(Shift(shift?.id ?: "", clean, start, end, color))
-        }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+        confirmButton = {
+            TextButton(onClick = {
+                val clean = name.trim()
+                when {
+                    clean.isBlank() || clean.length > 20 || ',' in clean || '\\n' in clean -> error = "请输入有效班次名称"
+                    (start.isBlank() != end.isBlank()) -> error = "开始和结束时间必须同时设置"
+                    start.isNotBlank() && (parsedStart == null || parsedEnd == null) -> error = "请选择有效的开始和结束时间"
+                    else -> onSave(Shift(shift?.id ?: "", clean, start, end, color))
+                }
+            }) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }
-
-private fun validTime(value: String): Boolean = value.isEmpty() || Regex("(?:[01]\\d|2[0-3]):[0-5]\\d").matches(value)
-private fun validTime(value: String): Boolean = value.isEmpty() || Regex("(?:[01]\\d|2[0-3]):[0-5]\\d").matches(value)
