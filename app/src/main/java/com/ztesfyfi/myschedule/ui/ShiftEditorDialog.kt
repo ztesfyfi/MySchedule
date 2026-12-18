@@ -38,6 +38,7 @@ import java.time.Duration
 import java.util.Locale
 import androidx.compose.material3.Icon
 import androidx.compose.ui.platform.LocalContext
+import com.ztesfyfi.myschedule.data.Shift
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
