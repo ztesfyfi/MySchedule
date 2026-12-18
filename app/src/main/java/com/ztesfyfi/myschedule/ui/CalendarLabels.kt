@@ -3,8 +3,8 @@ package com.ztesfyfi.myschedule.ui
 import java.time.LocalDate
 
 
-internal fun calendarDisplayLabel(date: LocalDate, lunar: String, allLunar: Map<String, String>): String {
-    val solarTerm = solarTermOn(date)
+internal fun calendarDisplayLabel(date: LocalDate, lunar: String, allLunar: Map<String, String>, solarTerms: Map<String, String> = emptyMap()): String {
+    val solarTerm = solarTerms[date.toString()]
     if (solarTerm != null) return solarTerm
     val lunarMonth = (0L..30L).asSequence()
         .mapNotNull { offset -> allLunar[date.minusDays(offset).toString()] }
@@ -27,16 +27,3 @@ internal fun calendarDisplayLabel(date: LocalDate, lunar: String, allLunar: Map<
     return festival.ifEmpty { lunar }
 }
 
-private fun solarTermOn(date: LocalDate): String? {
-    val names = listOf("小寒", "大寒", "立春", "雨水", "惊蛰", "春分", "清明", "谷雨",
-        "立夏", "小满", "芒种", "夏至", "小暑", "大暑", "立秋", "处暑",
-        "白露", "秋分", "寒露", "霜降", "立冬", "小雪", "大雪", "冬至")
-    val constants = doubleArrayOf(5.4055, 20.12, 3.87, 18.73, 5.63, 20.646, 4.81, 20.1,
-        5.52, 21.04, 5.678, 21.37, 7.108, 22.83, 7.5, 23.13,
-        7.646, 23.042, 8.318, 23.438, 7.438, 22.36, 7.18, 21.94)
-    val yearPart = date.year % 100
-    val index = (date.monthValue - 1) * 2 + if (date.dayOfMonth < 15) 0 else 1
-    val calculated = kotlin.math.floor(yearPart * 0.2422 + constants[index]) -
-        kotlin.math.floor(yearPart / 4.0)
-    return names[index].takeIf { date.dayOfMonth == calculated.toInt() }
-}
