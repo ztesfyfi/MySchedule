@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 
 internal val Context.reminderDataStore by preferencesDataStore(name = "shift_reminder_v1")
 
@@ -27,6 +28,11 @@ class ReminderRepository @Inject constructor(
             // The old hour/minute keys are intentionally retained on disk for downgrade safety.
             minutesBefore = (values[MINUTES_BEFORE] ?: 30).coerceIn(0, 1440)
         )
+    }
+
+    suspend fun rescheduleOnStartup() {
+        if (settings.first().enabled) ReminderScheduler.scheduleNext(context)
+        else ReminderScheduler.cancel(context)
     }
 
     suspend fun save(settings: ReminderSettings) {
