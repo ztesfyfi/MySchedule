@@ -57,20 +57,33 @@ object LunarMonthIndexCodec {
         return months
     }
 
-    fun toDailyLabels(months: List<LunarMonthStart>): Map<String, String> = buildMap {
+    fun toDailyLabels(
+        months: List<LunarMonthStart>,
+        rangeStart: LocalDate? = null,
+        rangeEnd: LocalDate? = null
+    ): Map<String, String> = buildMap {
+        require(rangeStart == null || rangeEnd == null || !rangeStart.isAfter(rangeEnd))
         months.forEach { month ->
             val monthLabel = monthNames[month.lunarMonth].let {
                 if (month.leapMonth) "闰$it" else it
             }
             repeat(month.days) { offset ->
                 val date = month.gregorianStart.plusDays(offset.toLong())
-                val lunarDay = offset + 1
-                put(date.toString(), if (lunarDay == 1) monthLabel else dayLabel(lunarDay))
+                if ((rangeStart == null || !date.isBefore(rangeStart)) &&
+                    (rangeEnd == null || !date.isAfter(rangeEnd))
+                ) {
+                    val lunarDay = offset + 1
+                    put(date.toString(), if (lunarDay == 1) monthLabel else dayLabel(lunarDay))
+                }
             }
         }
     }
 
-    fun toDailyLabels(text: String): Map<String, String> = toDailyLabels(decode(text))
+    fun toDailyLabels(
+        text: String,
+        rangeStart: LocalDate? = null,
+        rangeEnd: LocalDate? = null
+    ): Map<String, String> = toDailyLabels(decode(text), rangeStart, rangeEnd)
 
     private fun dayLabel(day: Int): String = when (day) {
         in 2..10 -> "初${dayDigits[day - 1]}"
