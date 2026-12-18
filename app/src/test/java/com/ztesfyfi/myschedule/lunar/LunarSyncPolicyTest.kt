@@ -40,4 +40,15 @@ class LunarSyncPolicyTest {
         assertFalse(LunarSyncPolicy.isValidMonth(complete - "2027-02-28", month))
         assertFalse(LunarSyncPolicy.isValidMonth(complete + ("2027-02-28" to "null"), month))
     }
+    @Test fun `retries rate limits and server failures with bounded exponential backoff`() {
+        assertTrue(LunarSyncPolicy.shouldRetryHttp(429))
+        assertTrue(LunarSyncPolicy.shouldRetryHttp(503))
+        assertFalse(LunarSyncPolicy.shouldRetryHttp(404))
+        assertFalse(LunarSyncPolicy.shouldRetryHttp(200))
+        assertEquals(500L, LunarSyncPolicy.retryDelayMillis(0))
+        assertEquals(1_000L, LunarSyncPolicy.retryDelayMillis(1))
+        assertEquals(2_000L, LunarSyncPolicy.retryDelayMillis(2))
+        assertEquals(4_000L, LunarSyncPolicy.retryDelayMillis(8))
+    }
+
 }

@@ -1,6 +1,8 @@
 package com.ztesfyfi.myschedule.data
 
 import android.content.Context
+import com.ztesfyfi.myschedule.reminder.ReminderScheduler
+import com.ztesfyfi.myschedule.widget.ScheduleWidgetUpdater
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -15,11 +17,57 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.json.JSONObject
 
 internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
 private val schemaKey = intPreferencesKey("schema_version")
 private val payloadKey = stringPreferencesKey("schedule_json")
+
+/** Versioned backup envelope. The inner schedule payload remains owned by ScheduleCodec. */
+internal object ScheduleBackupCodec {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    @Serializable
+    private data class BackupEnvelope(
+        val format: String,
+        val version: Int,
+        val data: JsonObject
+    )
+
+    fun encode(data: ScheduleData): String = json.encodeToString(
+        BackupEnvelope(
+            format = "myschedule",
+            version = 2,
+            data = json.parseToJsonElement(ScheduleCodec.encode(data)).jsonObject
+        )
+    )
+
+    fun decode(payload: String): ScheduleData {
+        val envelope = runCatching { json.decodeFromString<BackupEnvelope>(payload) }
+            .getOrElse {
+                // Compatibility with older backups emitted through org.json.
+                val root = JSONObject(payload)
+                require(root.optString("format") == "myschedule" && root.optInt("version") in 1..2) {
+                    "不是有效的我的排班备份文件，或版本暂不支持"
+                }
+                return ScheduleCodec.decode(root.getJSONObject("data"))
+            }
+        require(envelope.format == "myschedule" && envelope.version in 1..2) {
+            "不是有效的我的排班备份文件，或版本暂不支持"
+        }
+        return ScheduleCodec.decode(envelope.data.toString())
+    }
+}
 
 class ScheduleRepository @Inject constructor(@ApplicationContext private val context: Context) {
     private val dataStore = context.scheduleDataStore
@@ -27,7 +75,11 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     val data: Flow<ScheduleData> = dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .onStart { migrateLegacyIfNeeded() }
-        .map { prefs -> runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData()) }
+        .map { prefs ->
+            val current = runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
+            runCatching { ScheduleWidgetUpdater.update(context, current) }
+            current
+        }
 
     private suspend fun migrateLegacyIfNeeded() {
         dataStore.edit { prefs ->
@@ -130,13 +182,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(overrides = current.overrides - dates.map(LocalDate::toString).toSet())
     }
 
-    fun export(data: ScheduleData): String = JSONObject().put("format", "myschedule").put("version", 2)
-        .put("data", JSONObject(encode(data))).toString(2)
+    fun export(data: ScheduleData): String = ScheduleBackupCodec.encode(data)
 
     suspend fun importBackup(json: String): ScheduleData {
-        val root = JSONObject(json)
-        require(root.optString("format") == "myschedule" && root.optInt("version") in 1..2) { "不是有效的我的排班备份文件，或版本暂不支持" }
-        val imported = decode(root.getJSONObject("data")).validateAndGet()
+        val imported = ScheduleBackupCodec.decode(json).validateAndGet()
         return transform { imported }
     }
 
@@ -149,6 +198,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             prefs[payloadKey] = encode(next)
             result = next
         }
+        ReminderScheduler.rescheduleIfEnabled(context)
         return checkNotNull(result)
     }
 
