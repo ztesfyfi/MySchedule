@@ -26,15 +26,15 @@ class LunarMonthIndexTest {
     fun leapMonthHasIndependentFirstDayAndLabel() {
         val labels = LunarMonthIndexCodec.toDailyLabels(
             """
-            2028-05-24|2028|5|0|29
-            2028-06-22|2028|5|1|29
-            2028-07-21|2028|6|0|30
+            2028-05-24|2028|5|0|30
+            2028-06-23|2028|5|1|29
+            2028-07-22|2028|6|0|30
             """.trimIndent()
         )
         assertEquals("五月", labels["2028-05-24"])
-        assertEquals("闰五月", labels["2028-06-22"])
+        assertEquals("闰五月", labels["2028-06-23"])
         assertEquals("初二", labels["2028-06-23"])
-        assertEquals("六月", labels["2028-07-21"])
+        assertEquals("六月", labels["2028-07-22"])
     }
 
     @Test
