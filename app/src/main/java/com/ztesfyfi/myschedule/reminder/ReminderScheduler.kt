@@ -82,6 +82,11 @@ object ReminderScheduler {
         null
     }
 
+    fun rescheduleIfEnabled(context: Context) {
+        val enabled = runBlocking { context.reminderDataStore.data.first()[ReminderRepository.ENABLED] == true }
+        if (enabled) enqueueNext(context, ExistingWorkPolicy.REPLACE)
+    }
+
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
     }
