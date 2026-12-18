@@ -2,6 +2,7 @@ package com.ztesfyfi.myschedule.data
 
 import android.content.Context
 import com.ztesfyfi.myschedule.reminder.ReminderScheduler
+import com.ztesfyfi.myschedule.widget.ScheduleWidgetUpdater
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -74,7 +75,11 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     val data: Flow<ScheduleData> = dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .onStart { migrateLegacyIfNeeded() }
-        .map { prefs -> runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData()) }
+        .map { prefs ->
+            val current = runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
+            runCatching { ScheduleWidgetUpdater.update(context, current) }
+            current
+        }
 
     private suspend fun migrateLegacyIfNeeded() {
         dataStore.edit { prefs ->
