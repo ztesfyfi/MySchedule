@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Generate HKO historical lunar calendar (1901–2100)
+      - name: Generate ChineseZodiac lunar month index and verify with HKO (1901–2100)
         run: python3 tools/generate_lunar_history.py --start-year 1901 --end-year 2100
       - name: Unit tests and Android lint
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon
@@ -84,7 +84,7 @@ jobs:
           echo "VERSION_MINOR=${VERSION_MINOR}" >> "$GITHUB_ENV"
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "Preparing release ${VERSION_NAME}"
-      - name: Generate HKO historical lunar calendar (1901–2100)
+      - name: Generate ChineseZodiac lunar month index and verify with HKO (1901–2100)
         run: python3 tools/generate_lunar_history.py --start-year 1901 --end-year 2100
       - name: Build signed release APK
         run: ./gradlew assembleRelease -PbuildNumber="$GITHUB_RUN_NUMBER" -PversionMinor="$VERSION_MINOR" --no-daemon
@@ -95,7 +95,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -q 'assets/lunar_dates.json'
-          unzip -l "$APK" | grep -q 'assets/lunar_history.txt'
+          unzip -l "$APK" | grep -q 'assets/lunar_months.txt'
       - name: Publish GitHub Release and keep latest 10
         env:
           GH_TOKEN: ${{ github.token }}
