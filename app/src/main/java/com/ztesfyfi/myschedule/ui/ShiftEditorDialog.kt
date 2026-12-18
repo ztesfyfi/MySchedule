@@ -51,9 +51,11 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
     var color by rememberSaveable(shift?.id) { mutableLongStateOf(shift?.color ?: palette.first()) }
     var error by rememberSaveable(shift?.id) { mutableStateOf("") }
 
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     fun chooseTime(initial: String, onPicked: (String) -> Unit) {
         val parsed = runCatching { LocalTime.parse(initial) }.getOrDefault(LocalTime.of(7, 0))
-        val dialogTheme = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+        val dialogTheme = if (isDarkTheme) {
             android.R.style.Theme_Material_Dialog_Alert
         } else {
             android.R.style.Theme_Material_Light_Dialog_Alert
