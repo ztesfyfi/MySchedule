@@ -1,8 +1,7 @@
 package com.ztesfyfi.myschedule.lunar
 
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LunarMonthIndexTest {
@@ -58,7 +57,7 @@ class LunarMonthIndexTest {
             2023-01-22|2023|1|0|30
             2023-02-20|2023|2|0|29
         """.trimIndent()
-        check(runCatching { LunarMonthIndexCodec.decode(invalid) }.isFailure)
+        assertTrue(runCatching { LunarMonthIndexCodec.decode(invalid) }.isFailure)
     }
 
     @Test
