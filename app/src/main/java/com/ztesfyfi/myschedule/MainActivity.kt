@@ -46,7 +46,6 @@ import com.ztesfyfi.myschedule.ui.ShiftEditorDialog
 import com.ztesfyfi.myschedule.ui.ProfileScreen
 import com.ztesfyfi.myschedule.ui.ShiftScreen
 import com.ztesfyfi.myschedule.ui.StatsScreen
-import com.ztesfyfi.myschedule.ui.DateCounterScreen
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
@@ -163,7 +162,6 @@ private fun ScheduleApp() {
             2 -> ReminderScreen(Modifier.padding(padding), state.reminderSettings, onSave = vm::saveReminder)
             3 -> StatsScreen(Modifier.padding(padding), state.data, month, onMonth = { monthText = it.toString() },
                 onExportCsv = { csvLauncher.launch("MySchedule-${month}.csv") })
-            4 -> DateCounterScreen(Modifier.padding(padding))
             else -> ProfileScreen(
                 Modifier.padding(padding),
                 onExport = { exportLauncher.launch("MySchedule-backup-${LocalDate.now()}.json") },
