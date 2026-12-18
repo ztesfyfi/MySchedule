@@ -74,7 +74,7 @@ import java.time.YearMonth
 
 @Composable
 internal fun ShiftScreen(modifier: Modifier, shifts: List<Shift>, onAdd: () -> Unit, onEdit: (Shift) -> Unit, onDelete: (Shift) -> Unit) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScheduleDimens.screenPadding)) {
         Text("我的班次", style = MaterialTheme.typography.headlineSmall)
         Text("建立班次后，可将它们编入循环班表。", Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         shifts.forEach { shift ->
