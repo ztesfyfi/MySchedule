@@ -16,6 +16,17 @@ class ScheduleCodecTest {
         assertEquals(original, ScheduleRepository.decode(JSONObject(ScheduleRepository.encode(original))))
     }
 
+    @Test fun `round trip preserves overnight time strings without changing backup fields`() {
+        val original = ScheduleData(
+            shifts = listOf(Shift("night", "夜班", "22:00", "07:00")),
+            cycle = listOf("night"), anchor = LocalDate.of(2026, 12, 1), durationDays = 365
+        )
+        val encoded = ScheduleCodec.encode(original)
+        assertTrue(encoded.contains("\"start\":\"22:00\""))
+        assertTrue(encoded.contains("\"end\":\"07:00\""))
+        assertEquals(original, ScheduleCodec.decode(encoded))
+    }
+
     @Test fun `stale override references are discarded on load`() {
         val original = ScheduleData(shifts = listOf(Shift("a", "早班")), cycle = listOf("a"),
             overrides = mapOf("2026-12-12" to "deleted", "2026-12-13" to "a"))
