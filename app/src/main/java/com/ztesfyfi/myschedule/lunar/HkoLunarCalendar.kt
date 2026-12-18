@@ -100,17 +100,25 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
 
     suspend fun load(): Map<String, String> = withContext(Dispatchers.IO) {
         migrateLegacyCacheIfNeeded()
-        val bundled = runCatching {
+        val legacyBundled = runCatching {
             appContext.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
                 .let(::JSONObject).let { obj -> obj.keys().asSequence().associateWith { obj.getString(it) } }
         }.getOrDefault(emptyMap())
-        (bundled + readCache()).filterKeys { date ->
+        val monthIndex = loadBundledMonthIndex()
+        val bundled = if (monthIndex.isNotEmpty()) monthIndex else legacyBundled
+        (readCache() + bundled).filterKeys { date ->
             runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(date.take(7))) }.getOrDefault(false)
         }
     }
 
     suspend fun fetchMonth(month: YearMonth): LunarSyncResult {
         if (!LunarSyncPolicy.isSupported(month)) return LunarSyncResult(false, emptyMap())
+        val bundledMonth = withContext(Dispatchers.IO) {
+            loadBundledMonthIndex().filterKeys { it.startsWith("$month-") }
+        }
+        if (LunarSyncPolicy.isValidMonth(bundledMonth, month)) {
+            return LunarSyncResult(false, bundledMonth)
+        }
         return mutex.withLock {
             migrateLegacyCacheIfNeeded()
             val today = LocalDate.now()
@@ -144,6 +152,50 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
                 }
             }
         }
+    }
+
+    private fun loadBundledMonthIndex(): Map<String, String> = runCatching {
+        val lines = appContext.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        val months = lines.asSequence()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .map { line ->
+                val fields = line.split('|')
+                require(fields.size == 5) { "农历月份索引格式错误" }
+                val start = LocalDate.parse(fields[0])
+                val year = fields[1].toInt()
+                val month = fields[2].toInt()
+                val leap = fields[3] == "1"
+                val days = fields[4].toInt()
+                require(month in 1..12 && days in 29..30)
+                Triple(start, LunarMonthInfo(year, month, leap, days), line)
+            }.toList()
+        require(months.isNotEmpty())
+        buildMap {
+            months.forEach { (start, info, _) ->
+                val monthName = when (info.month) {
+                    1 -> "正月"; 2 -> "二月"; 3 -> "三月"; 4 -> "四月"
+                    5 -> "五月"; 6 -> "六月"; 7 -> "七月"; 8 -> "八月"
+                    9 -> "九月"; 10 -> "十月"; 11 -> "冬月"; else -> "腊月"
+                }.let { if (info.leap) "闰${it}" else it }
+                repeat(info.days) { offset ->
+                    val date = start.plusDays(offset.toLong())
+                    val day = offset + 1
+                    val label = if (day == 1) monthName else lunarDayLabel(day)
+                    put(date.toString(), label)
+                }
+            }
+        }
+    }.getOrDefault(emptyMap())
+
+    private data class LunarMonthInfo(val year: Int, val month: Int, val leap: Boolean, val days: Int)
+
+    private fun lunarDayLabel(day: Int): String = when (day) {
+        in 2..10 -> "初${"二三四五六七八九十"[day - 2]}"
+        11 -> "十一"; 12 -> "十二"; 13 -> "十三"; 14 -> "十四"; 15 -> "十五"
+        16 -> "十六"; 17 -> "十七"; 18 -> "十八"; 19 -> "十九"; 20 -> "二十"
+        in 21..29 -> "廿${"一二三四五六七八九"[day - 21]}"
+        30 -> "三十"
+        else -> error("Invalid lunar day: $day")
     }
 
     private suspend fun fetchDate(date: LocalDate): Pair<String, String>? {
