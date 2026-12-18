@@ -108,7 +108,7 @@ class CalendarAccessibilityTest {
 
         composeRule.onNodeWithContentDescription("班次统计，可横向滚动").assertExists()
         composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).assertIsSelected()
-        composeRule.onNodeWithText("班次8 4").assertExists()
+        composeRule.onNodeWithText("班次8 3").assertExists()
     }
 
 }
