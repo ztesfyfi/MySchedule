@@ -46,7 +46,7 @@ class LunarMonthIndexTest {
             """.trimIndent()
         )
         assertEquals("腊月", labels["2027-01-08"])
-        assertEquals("三十", labels["2027-02-05"])
+        assertEquals("廿九", labels["2027-02-05"])
         assertEquals("正月", labels["2027-02-06"])
         assertEquals("初二", labels["2027-02-07"])
     }
