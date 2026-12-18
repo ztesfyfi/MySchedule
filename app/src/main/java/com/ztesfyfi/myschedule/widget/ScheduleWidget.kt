@@ -19,7 +19,7 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.FontWeight
+import androidx.glance.text.FontWeight
 import androidx.glance.unit.dp
 import androidx.glance.unit.sp
 import androidx.glance.GlanceTheme
