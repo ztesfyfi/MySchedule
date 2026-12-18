@@ -33,7 +33,7 @@ class LunarMonthIndexTest {
         )
         assertEquals("五月", labels["2028-05-24"])
         assertEquals("闰五月", labels["2028-06-23"])
-        assertEquals("初二", labels["2028-06-23"])
+        assertEquals("初二", labels["2028-06-24"])
         assertEquals("六月", labels["2028-07-22"])
     }
 
@@ -66,6 +66,6 @@ class LunarMonthIndexTest {
             2023-01-22|2023|1|0|29
             2023-02-20|2023|1|0|30
         """.trimIndent()
-        check(runCatching { LunarMonthIndexCodec.decode(invalid) }.isFailure)
+        assertTrue(runCatching { LunarMonthIndexCodec.decode(invalid) }.isFailure)
     }
 }
