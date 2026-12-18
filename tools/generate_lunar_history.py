@@ -1,111 +1,186 @@
 #!/usr/bin/env python3
-"""Build a complete 1901-2100 lunar-date index from Hong Kong Observatory files.
+"""Generate a compact lunar-month index from ChineseZodiac.com and verify it with HKO.
 
-The output is a UTF-8 pipe-delimited asset:
-GregorianDate|LunarYear|LunarMonth|LunarDay|IsLeapMonth
-Source files: https://data.weather.gov.hk/gts/time/calendar/text/T{year}c.txt
+Output rows: GregorianMonthStart|LunarYear|LunarMonth|IsLeapMonth|Days
+ChineseZodiac.com data is CC BY 4.0; attribution is embedded in the asset.
 """
 from __future__ import annotations
+
 import argparse
-import concurrent.futures
 import datetime as dt
+import json
 import re
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-URL = "https://data.weather.gov.hk/gts/time/calendar/text/T{year}c.txt"
-DATE_RE = re.compile(r"^(\d{4})年(\d{1,2})月(\d{1,2})日")
+SOURCE_URL = "https://chinesezodiac.com/data/chinese-calendar/v1/lunar-months.json"
+HKO_URL = "https://www.hko.gov.hk/tc/gts/time/calendar/text/files/T{year}c.txt"
+USER_AGENT = "MySchedule-Lunar-Month-Index/2.0"
+DATE_RE = re.compile(r"^(\\d{4})年(\\d{1,2})月(\\d{1,2})日")
 MONTHS = {
-    "正月": 1, "二月": 2, "三月": 3, "四月": 4, "五月": 5, "六月": 6,
-    "七月": 7, "八月": 8, "九月": 9, "十月": 10, "冬月": 11, "十一月": 11,
-    "十二月": 12, "臘月": 12, "腊月": 12,
-}
-DAYS = {
-    "初一": 1, "初二": 2, "初三": 3, "初四": 4, "初五": 5, "初六": 6,
-    "初七": 7, "初八": 8, "初九": 9, "初十": 10, "十一": 11, "十二": 12,
-    "十三": 13, "十四": 14, "十五": 15, "十六": 16, "十七": 17, "十八": 18,
-    "十九": 19, "二十": 20, "廿一": 21, "廿二": 22, "廿三": 23, "廿四": 24,
-    "廿五": 25, "廿六": 26, "廿七": 27, "廿八": 28, "廿九": 29, "三十": 30,
+    "正月": 1, "一月": 1, "二月": 2, "三月": 3, "四月": 4,
+    "五月": 5, "六月": 6, "七月": 7, "八月": 8, "九月": 9,
+    "十月": 10, "十一月": 11, "冬月": 11, "十二月": 12,
+    "腊月": 12, "臘月": 12,
 }
 
-def fetch_year(year: int) -> list[tuple[str, str]]:
-    url = URL.format(year=year)
-    last_error = None
-    for attempt in range(4):
+
+def download(url: str, attempts: int = 4) -> bytes:
+    last_error: Exception | None = None
+    for attempt in range(attempts):
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": "MySchedule-Lunar-History-Generator/1.0"})
-            with urllib.request.urlopen(request, timeout=35) as response:
-                raw = response.read()
-            text = raw.decode("big5")
-            rows = []
-            for line in text.splitlines():
-                match = DATE_RE.match(line.strip())
-                if not match:
-                    continue
-                fields = line.split()
-                if len(fields) < 2:
-                    continue
-                gregorian = dt.date(int(match.group(1)), int(match.group(2)), int(match.group(3))).isoformat()
-                rows.append((gregorian, fields[1].replace("閏", "闰").replace("臘", "腊")))
-            if len(rows) not in (365, 366):
-                raise ValueError(f"{year}: expected 365/366 records, got {len(rows)}")
-            return rows
-        except (OSError, urllib.error.URLError, UnicodeError, ValueError) as exc:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=40) as response:
+                return response.read()
+        except (OSError, urllib.error.URLError) as exc:
             last_error = exc
-            if attempt < 3:
+            if attempt + 1 < attempts:
                 time.sleep(1.5 * (attempt + 1))
-    raise RuntimeError(f"Failed to download/parse {year}: {last_error}")
+    raise RuntimeError(f"Download failed: {url}: {last_error}")
 
-def parse_lunar_label(label: str) -> tuple[int, int, bool] | None:
-    value = label.replace("闰", "閏")
-    is_leap = value.startswith("閏")
-    month_name = value[1:] if is_leap else value
-    if month_name in MONTHS:
-        return MONTHS[month_name], 1, is_leap
-    day = DAYS.get(value)
-    return None if day is None else (0, day, False)
+
+def decode_hko(raw: bytes) -> str:
+    for encoding in ("utf-8-sig", "big5"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            pass
+    raise UnicodeError("HKO text is neither UTF-8 nor Big5")
+
+
+def load_source_months() -> list[dict]:
+    payload = json.loads(download(SOURCE_URL).decode("utf-8-sig"))
+    if payload.get("version") != "1.0.0" or payload.get("licence") != "CC-BY-4.0":
+        raise ValueError("Unexpected ChineseZodiac dataset version or licence")
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("ChineseZodiac lunar-months.json has no rows")
+
+    months = []
+    previous_end: dt.date | None = None
+    for index, row in enumerate(rows, 1):
+        year = int(row["lunar_year"])
+        month = int(row["month"])
+        leap = bool(row["is_leap_month"])
+        start = dt.date.fromisoformat(row["start"])
+        end = dt.date.fromisoformat(row["end"])
+        days = int(row["days"])
+        if not 1900 <= year <= 2100 or not 1 <= month <= 12 or days not in (29, 30):
+            raise ValueError(f"Invalid lunar month at source row {index}: {row}")
+        if (end - start).days + 1 != days:
+            raise ValueError(f"Month length mismatch at source row {index}: {row}")
+        if previous_end is not None and start != previous_end + dt.timedelta(days=1):
+            raise ValueError(f"Gap/overlap between lunar months at source row {index}")
+        if index > 1 and start <= months[-1]["start"]:
+            raise ValueError(f"Non-ascending lunar month start at source row {index}")
+        months.append({
+            "year": year, "month": month, "leap": leap,
+            "start": start, "days": days, "end": end,
+        })
+        previous_end = end
+
+    if months[0]["start"] > dt.date(1901, 1, 1) or months[-1]["end"] < dt.date(2100, 12, 31):
+        raise ValueError("Source does not cover the complete 1901-2100 Gregorian range")
+    return months
+
+
+def hko_month_starts(year: int) -> list[tuple[dt.date, int, bool, int]]:
+    text = decode_hko(download(HKO_URL.format(year=year)))
+    found = []
+    for line in text.splitlines():
+        match = DATE_RE.match(line.strip())
+        if not match:
+            continue
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        label = fields[1].replace("閏", "闰").replace("臘", "腊")
+        leap = label.startswith("闰")
+        month_name = label[1:] if leap else label
+        month = MONTHS.get(month_name)
+        if month is None:
+            continue
+        gregorian = dt.date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        found.append((gregorian, month, leap, year))
+    return found
+
+
+def verify_with_hko(months: list[dict], start_year: int, end_year: int) -> int:
+    hko_starts = []
+    for gregorian_year in range(start_year, end_year + 1):
+        hko_starts.extend(hko_month_starts(gregorian_year))
+        print(f"HKO {gregorian_year}: checked source calendar", flush=True)
+
+    # HKO labels identify the month and leap status. The lunar year advances
+    # only at a non-leap first month; its number is the Gregorian year then.
+    hko_index: dict[dt.date, tuple[int, int, bool]] = {}
+    lunar_year = start_year - 1
+    for date, month, leap, gregorian_year in sorted(hko_starts):
+        if month == 1 and not leap:
+            lunar_year = gregorian_year
+        hko_index[date] = (lunar_year, month, leap)
+
+    checked = 0
+    for row in months:
+        date = row["start"]
+        if not dt.date(start_year, 1, 1) <= date <= dt.date(end_year, 12, 31):
+            continue
+        actual = hko_index.get(date)
+        expected = (row["year"], row["month"], row["leap"])
+        if actual != expected:
+            raise ValueError(
+                f"HKO mismatch on {date}: ChineseZodiac={expected}, HKO={actual}"
+            )
+        checked += 1
+
+    # Also ensure HKO did not report any month start missing from the source.
+    source_dates = {
+        row["start"]: (row["year"], row["month"], row["leap"])
+        for row in months
+        if dt.date(start_year, 1, 1) <= row["start"] <= dt.date(end_year, 12, 31)
+    }
+    for date, actual in hko_index.items():
+        if dt.date(start_year, 1, 1) <= date <= dt.date(end_year, 12, 31):
+            if source_dates.get(date) != actual:
+                raise ValueError(f"HKO month start missing/different in source data: {date}: {actual}")
+    if checked < (end_year - start_year + 1) * 11:
+        raise ValueError(f"Too few HKO month starts were verified: {checked}")
+    return checked
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start-year", type=int, default=1901)
     parser.add_argument("--end-year", type=int, default=2100)
-    parser.add_argument("--output", type=Path, default=Path("app/src/main/assets/lunar_history.txt"))
+    parser.add_argument("--output", type=Path, default=Path("app/src/main/assets/lunar_months.txt"))
+    parser.add_argument("--skip-hko-check", action="store_true")
     args = parser.parse_args()
     if args.start_year < 1901 or args.end_year > 2100 or args.start_year > args.end_year:
-        parser.error("HKO historical data supports years 1901–2100")
+        parser.error("Supported Gregorian range is 1901–2100")
 
-    years = range(args.start_year, args.end_year + 1)
-    fetched: dict[int, list[tuple[str, str]]] = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        futures = {pool.submit(fetch_year, year): year for year in years}
-        for future in concurrent.futures.as_completed(futures):
-            year = futures[future]
-            fetched[year] = future.result()
-            print(f"{year}: downloaded {len(fetched[year])} days", flush=True)
+    months = load_source_months()
+    verified = 0 if args.skip_hko_check else verify_with_hko(months, args.start_year, args.end_year)
 
-    output = ["# HKO Gregorian|LunarYear|LunarMonth|LunarDay|IsLeapMonth"]
-    current_lunar_year = args.start_year - 1
-    current_month = 11
-    current_leap = False
-    for year in years:
-        for gregorian, label in fetched[year]:
-            parsed = parse_lunar_label(label)
-            if parsed is None:
-                raise ValueError(f"Unrecognized HKO lunar label on {gregorian}: {label}")
-            month, day, leap = parsed
-            if month:
-                current_month, current_leap = month, leap
-                if month == 1 and not leap:
-                    current_lunar_year = int(gregorian[:4])
-            else:
-                month, leap = current_month, current_leap
-            output.append(f"{gregorian}|{current_lunar_year}|{month}|{day}|{1 if leap else 0}")
+    output = [
+        "# ChineseZodiac.com Open Chinese Calendar Data v1.0.0; CC BY 4.0",
+        "# Attribution: https://chinesezodiac.com/data/chinese-calendar",
+        "# Verified against Hong Kong Observatory Gregorian-Lunar Calendar Conversion Tables.",
+        "# GregorianMonthStart|LunarYear|LunarMonth|IsLeapMonth|Days",
+    ]
+    for row in months:
+        if row["end"] < dt.date(args.start_year, 1, 1) or row["start"] > dt.date(args.end_year, 12, 31):
+            continue
+        output.append(
+            f"{row['start'].isoformat()}|{row['year']}|{row['month']}|"
+            f"{1 if row['leap'] else 0}|{row['days']}"
+        )
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("\n".join(output) + "\n", encoding="utf-8")
-    print(f"Generated {len(output)-1} lunar dates: {args.output}")
+    print(f"Generated {len(output) - 4} lunar months; HKO verified {verified} month starts: {args.output}")
+
 
 if __name__ == "__main__":
     main()
