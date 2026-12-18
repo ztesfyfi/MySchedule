@@ -97,6 +97,13 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
         .readTimeout(7, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
+    private val bundledLunarDates: Map<String, String> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        runCatching {
+            appContext.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use {
+                LunarMonthIndexCodec.toDailyLabels(it.readText())
+            }
+        }.getOrDefault(emptyMap())
+    }
 
     suspend fun load(): Map<String, String> = withContext(Dispatchers.IO) {
         migrateLegacyCacheIfNeeded()
@@ -149,11 +156,7 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
         }
     }
 
-    private fun loadBundledMonthIndex(): Map<String, String> = runCatching {
-        appContext.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use {
-            LunarMonthIndexCodec.toDailyLabels(it.readText())
-        }
-    }.getOrDefault(emptyMap())
+    private fun loadBundledMonthIndex(): Map<String, String> = bundledLunarDates
 
     private suspend fun fetchDate(date: LocalDate): Pair<String, String>? {
         val request = Request.Builder()
