@@ -56,9 +56,14 @@ class DateCounterTest {
         val history = LunarHistoryCodec.decode(
             """
             2023-08-16|2023|7|1|0
+            2023-08-17|2023|7|2|0
             2023-09-15|2023|7|1|1
             """.trimIndent()
         )
         assertEquals(LocalDate.parse("2023-09-15"), DateCounter.findGregorian(LunarDate(2023, 7, 1, true), history))
+        val elapsed = DateCounter.countLunar(LunarDate(2023, 7, 1), LunarDate(2023, 7, 1, true), history)
+        assertEquals(1, elapsed.months)
+        assertEquals(0, elapsed.years)
+        assertEquals(0, elapsed.days)
     }
 }
