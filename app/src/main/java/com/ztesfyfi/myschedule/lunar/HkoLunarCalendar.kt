@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -77,6 +80,11 @@ object LunarSyncPolicy {
 
     fun isFresh(lastSyncEpochDay: Long?, now: LocalDate = LocalDate.now()): Boolean =
         lastSyncEpochDay != null && now.toEpochDay() - lastSyncEpochDay in 0 until SYNC_INTERVAL_DAYS
+
+    fun shouldRetryHttp(statusCode: Int): Boolean = statusCode == 429 || statusCode in 500..599
+
+    fun retryDelayMillis(retryIndex: Int): Long =
+        (500L shl retryIndex.coerceIn(0, 3)).coerceAtMost(4_000L)
 }
 
 class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context) {
@@ -84,6 +92,11 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
     private val dataStore = appContext.lunarDataStore
     private val legacyPrefs = appContext.getSharedPreferences("myschedule", Context.MODE_PRIVATE)
     private val mutex = Mutex()
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .build()
 
     suspend fun load(): Map<String, String> = withContext(Dispatchers.IO) {
         migrateLegacyCacheIfNeeded()
@@ -133,21 +146,31 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
         }
     }
 
-    private fun fetchDate(date: LocalDate): Pair<String, String>? {
-        val connection = URL("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=$date")
-            .openConnection() as? HttpURLConnection ?: return null
-        return try {
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 5000
-            connection.readTimeout = 7000
-            connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode !in 200..299) return null
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val label = LunarSyncPolicy.normalize(JSONObject(body).optString("LunarDate")) ?: return null
-            date.toString() to label
-        } finally {
-            connection.disconnect()
+    private suspend fun fetchDate(date: LocalDate): Pair<String, String>? {
+        val request = Request.Builder()
+            .url("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=$date")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        repeat(3) { attempt ->
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val body = response.body?.string() ?: return null
+                        val label = runCatching {
+                            LunarSyncPolicy.normalize(JSONObject(body).optString("LunarDate"))
+                        }.getOrNull() ?: return null
+                        return date.toString() to label
+                    }
+                    if (!LunarSyncPolicy.shouldRetryHttp(response.code)) return null
+                }
+            } catch (_: IOException) {
+                if (attempt == 2) return null
+            }
+            if (attempt < 2) delay(LunarSyncPolicy.retryDelayMillis(attempt))
         }
+        return null
     }
 
     private suspend fun migrateLegacyCacheIfNeeded() {
