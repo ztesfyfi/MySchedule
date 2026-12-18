@@ -15,8 +15,7 @@ internal val Context.reminderDataStore by preferencesDataStore(name = "shift_rem
 
 data class ReminderSettings(
     val enabled: Boolean = false,
-    val hour: Int = 20,
-    val minute: Int = 0
+    val minutesBefore: Int = 30
 )
 
 class ReminderRepository @Inject constructor(
@@ -25,25 +24,26 @@ class ReminderRepository @Inject constructor(
     val settings: Flow<ReminderSettings> = context.reminderDataStore.data.map { values ->
         ReminderSettings(
             enabled = values[ENABLED] ?: false,
-            hour = (values[HOUR] ?: 20).coerceIn(0, 23),
-            minute = (values[MINUTE] ?: 0).coerceIn(0, 59)
+            // The old hour/minute keys are intentionally retained on disk for downgrade safety.
+            minutesBefore = (values[MINUTES_BEFORE] ?: 30).coerceIn(0, 1440)
         )
     }
 
     suspend fun save(settings: ReminderSettings) {
-        val safe = settings.copy(hour = settings.hour.coerceIn(0, 23), minute = settings.minute.coerceIn(0, 59))
+        val safe = settings.copy(minutesBefore = settings.minutesBefore.coerceIn(0, 1440))
         context.reminderDataStore.edit {
             it[ENABLED] = safe.enabled
-            it[HOUR] = safe.hour
-            it[MINUTE] = safe.minute
+            it[MINUTES_BEFORE] = safe.minutesBefore
         }
-        if (safe.enabled) ReminderScheduler.scheduleNext(context, safe.hour, safe.minute)
+        if (safe.enabled) ReminderScheduler.scheduleNext(context)
         else ReminderScheduler.cancel(context)
     }
 
     companion object {
         internal val ENABLED = booleanPreferencesKey("enabled")
+        // Legacy fixed-time keys remain readable by older app builds.
         internal val HOUR = intPreferencesKey("hour")
         internal val MINUTE = intPreferencesKey("minute")
+        internal val MINUTES_BEFORE = intPreferencesKey("minutes_before")
     }
 }
