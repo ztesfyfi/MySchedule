@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun DateCounterScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var history by remember { mutableStateOf<Map<LocalDate, LunarDate>>(emptyMap()) }
+    var history by remember { mutableStateOf<List<com.ztesfyfi.myschedule.counter.LunarMonth>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var mode by rememberSaveable { mutableStateOf("solar") }
     var solarStart by rememberSaveable { mutableStateOf("2000-01-01") }
@@ -61,7 +61,7 @@ internal fun DateCounterScreen(modifier: Modifier = Modifier) {
         loading = true
         history = withContext(Dispatchers.IO) {
             runCatching {
-                context.assets.open("lunar_history.txt").bufferedReader(Charsets.UTF_8).use {
+                context.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use {
                     LunarHistoryCodec.decode(it.readText())
                 }
             }.getOrDefault(emptyMap())
@@ -122,7 +122,7 @@ internal fun DateCounterScreen(modifier: Modifier = Modifier) {
                                 DateCounter.countSolar(LocalDate.parse(solarStart.trim()), today)
                             } else {
                                 val start = LunarDate(lunarYear.toInt(), lunarMonth.toInt(), lunarDay.toInt(), leapMonth)
-                                val todayLunar = requireNotNull(history[today]) { "历史数据中没有今天的农历日期" }
+                                val todayLunar = requireNotNull(LunarHistoryCodec.toLunarDate(today, history)) { "历史数据中没有今天的农历日期" }
                                 DateCounter.countLunar(start, todayLunar, history)
                             }
                         }.onSuccess { result = it }.onFailure { error = it.message ?: "日期无效" }
@@ -138,7 +138,7 @@ internal fun DateCounterScreen(modifier: Modifier = Modifier) {
                 CircularProgressIndicator()
             }
         } else if (mode == "lunar" && history.isEmpty()) {
-            Text("农历历史数据尚未生成，请更新应用或重新构建。", color = MaterialTheme.colorScheme.error)
+            Text("农历月份数据尚未生成，请更新应用或重新构建。", color = MaterialTheme.colorScheme.error)
         }
 
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -150,7 +150,7 @@ internal fun DateCounterScreen(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text("${count.years} 年 ${count.months} 个月 ${count.days} 天",
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(if (mode == "solar") "按公历年月日计算" else "按香港天文台农历年月日计算",
+                    Text(if (mode == "solar") "按公历年月日计算" else "按农历月份顺序计算（ChineseZodiac.com 数据，香港天文台校验）",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
