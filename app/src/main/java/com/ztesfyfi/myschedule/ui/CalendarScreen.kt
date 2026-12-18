@@ -50,8 +50,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -73,6 +75,7 @@ import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.data.UNASSIGNED_SHIFT_ID
 import java.time.LocalDate
 import java.time.YearMonth
+import org.json.JSONObject
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +88,15 @@ internal fun CalendarScreen(
     dateFontSize: Float = 16f, lunarFontSize: Float = 9f, shiftFontSize: Float = 10f,
     compactCalendar: Boolean = false
 ) {
+    val context = LocalContext.current
+    val solarTerms = remember {
+        runCatching {
+            context.assets.open("solar_terms.json").bufferedReader(Charsets.UTF_8).use { reader ->
+                val json = JSONObject(reader.readText())
+                json.keys().asSequence().associateWith { json.getString(it) }
+            }
+        }.getOrDefault(emptyMap())
+    }
     val today = LocalDate.now()
     val days = (1..month.lengthOfMonth()).map(month::atDay)
     val offset = month.atDay(1).dayOfWeek.value % 7
@@ -150,7 +162,7 @@ internal fun CalendarScreen(
                                 val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
                                     ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
                                 val lunar = lunarDates[date.toString()].orEmpty()
-                                val dayLabel = calendarDisplayLabel(date, lunar, lunarDates)
+                                val dayLabel = calendarDisplayLabel(date, lunar, lunarDates, solarTerms)
                                 Column(
                                     Modifier.fillMaxSize()
                                         .background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
