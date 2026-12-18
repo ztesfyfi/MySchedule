@@ -22,13 +22,18 @@ def extract_year(year: int) -> dict[str, str]:
         pdf = PdfReader(io.BytesIO(response.read()))
     text = "\n".join(page.extract_text() or "" for page in pdf.pages)
     result: dict[str, str] = {}
-    for index, name in enumerate(TERMS):
-        pattern = re.compile(re.escape(name) + r"\s*[：:]?\s*(\d{1,2})\s*日?")
-        match = pattern.search(text)
+    for month in range(1, 13):
+        first, second = TERMS[(month - 1) * 2:(month - 1) * 2 + 2]
+        pair = re.compile(
+            re.escape(first) + r"\\s*[：:]\\s*" + re.escape(second)
+            + r"\\s*[：:]\\s*(\\d{1,2})\\s*日\\s*(\\d{1,2})\\s*日?"
+        )
+        match = pair.search(text)
         if not match:
-            raise ValueError(f"{year} 年香港天文台年历未找到节气日期：{name}")
-        month, day = index // 2 + 1, int(match.group(1))
-        result[datetime.date(year, month, day).isoformat()] = name
+            raise ValueError(f"{year} 年第 {month} 月节气日期解析失败：{first}/{second}")
+        for name, day_text in zip((first, second), match.groups()):
+            date = datetime.date(year, month, int(day_text))
+            result[date.isoformat()] = name
     if len(result) != 24:
         raise ValueError(f"{year} 年节气记录数量异常：{len(result)}")
     return result
