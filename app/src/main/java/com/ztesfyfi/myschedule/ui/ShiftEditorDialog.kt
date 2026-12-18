@@ -152,7 +152,7 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
             TextButton(onClick = {
                 val clean = name.trim()
                 when {
-                    clean.isBlank() || clean.length > 20 || ',' in clean || '\\n' in clean -> error = "请输入有效班次名称"
+                    clean.isBlank() || clean.length > 20 || ',' in clean || '\n' in clean -> error = "请输入有效班次名称"
                     (start.isBlank() != end.isBlank()) -> error = "开始和结束时间必须同时设置"
                     start.isNotBlank() && (parsedStart == null || parsedEnd == null) -> error = "请选择有效的开始和结束时间"
                     else -> onSave(Shift(shift?.id ?: "", clean, start, end, color))
