@@ -141,7 +141,7 @@ internal fun ReminderScreen(
             Text("保存提醒设置")
         }
         Text(
-            "只对设置了开始时间的班次生效；休息或未设置时间的班次会自动跳过。修改排班后重新保存提醒设置，可立即重新计算下一次提醒。",
+            "只对设置了开始时间的班次生效；休息或未设置时间的班次会自动跳过。修改排班、循环或单日调整后，会自动重新计算下一次提醒。",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
