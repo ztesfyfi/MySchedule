@@ -14,16 +14,27 @@ data class Shift(
     val end: String = "",
     val color: Long = 0xFF777777
 ) {
+    /** Parsed start time. Empty values remain null for rest/un-timed shifts. */
+    val startTime: LocalTime?
+        get() = parseOptionalTime(start)
+
+    /** Parsed end time. Empty values remain null for rest/un-timed shifts. */
+    val endTime: LocalTime?
+        get() = parseOptionalTime(end)
+
     /** Shift length in minutes; an end time not later than the start is treated as next day. */
     val durationMinutes: Int?
         get() {
             if (start.isBlank() && end.isBlank()) return null
             require(start.isNotBlank() && end.isNotBlank()) { "班次开始和结束时间必须同时填写" }
-            val startTime = LocalTime.parse(start)
-            val endTime = LocalTime.parse(end)
-            val minutes = Duration.between(startTime, endTime).toMinutes()
+            val from = requireNotNull(startTime)
+            val to = requireNotNull(endTime)
+            val minutes = Duration.between(from, to).toMinutes()
             return (if (minutes <= 0) minutes + 24 * 60 else minutes).toInt()
         }
+
+    private fun parseOptionalTime(value: String): LocalTime? =
+        if (value.isBlank()) null else LocalTime.parse(value)
 }
 
 data class ScheduleData(
