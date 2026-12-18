@@ -80,7 +80,7 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
     val previousMinutes = ScheduleStatistics.monthlyWorkMinutes(data, month.minusMonths(1))
     val deltaMinutes = workMinutes - previousMinutes
     fun formatMinutes(minutes: Int): String = "${minutes / 60}小时${minutes % 60}分"
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScheduleDimens.screenPadding)) {
         Text("${month.year}年${month.monthValue}月统计", style = MaterialTheme.typography.headlineSmall)
         Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
