@@ -49,7 +49,6 @@ def fetch_year(year: int) -> list[tuple[str, str]]:
                     continue
                 gregorian = dt.date(int(match.group(1)), int(match.group(2)), int(match.group(3))).isoformat()
                 rows.append((gregorian, fields[1].replace("閏", "闰").replace("臘", "腊")))
-            expected = 366 if (dt.date(year, 12, 31) - dt.date(year, 1, 1)).days == 365 else 365
             if len(rows) not in (365, 366):
                 raise ValueError(f"{year}: expected 365/366 records, got {len(rows)}")
             return rows
@@ -87,10 +86,10 @@ def main() -> None:
             print(f"{year}: downloaded {len(fetched[year])} days", flush=True)
 
     output = ["# HKO Gregorian|LunarYear|LunarMonth|LunarDay|IsLeapMonth"]
+    current_lunar_year = args.start_year - 1
+    current_month = 11
+    current_leap = False
     for year in years:
-        current_lunar_year = year - 1
-        current_month = 11
-        current_leap = False
         for gregorian, label in fetched[year]:
             parsed = parse_lunar_label(label)
             if parsed is None:
