@@ -100,12 +100,7 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
 
     suspend fun load(): Map<String, String> = withContext(Dispatchers.IO) {
         migrateLegacyCacheIfNeeded()
-        val legacyBundled = runCatching {
-            appContext.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-                .let(::JSONObject).let { obj -> obj.keys().asSequence().associateWith { obj.getString(it) } }
-        }.getOrDefault(emptyMap())
-        val monthIndex = loadBundledMonthIndex()
-        val bundled = if (monthIndex.isNotEmpty()) monthIndex else legacyBundled
+        val bundled = loadBundledMonthIndex()
         (readCache() + bundled).filterKeys { date ->
             runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(date.take(7))) }.getOrDefault(false)
         }
