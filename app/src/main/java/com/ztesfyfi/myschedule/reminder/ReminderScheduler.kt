@@ -14,7 +14,7 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.Worker
+import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.ztesfyfi.myschedule.R
 import com.ztesfyfi.myschedule.data.ReminderRepository
@@ -27,7 +27,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
 internal object ReminderTiming {
@@ -46,11 +45,11 @@ object ReminderScheduler {
     private data class ReminderPlan(val date: LocalDate, val startAt: LocalDateTime, val triggerAt: LocalDateTime)
 
     /** Schedule the next actual shift start, not a recurring wall-clock time. */
-    fun scheduleNext(context: Context) {
+    suspend fun scheduleNext(context: Context) {
         enqueueNext(context, ExistingWorkPolicy.REPLACE)
     }
 
-    private fun enqueueNext(context: Context, policy: ExistingWorkPolicy) {
+    private suspend fun enqueueNext(context: Context, policy: ExistingWorkPolicy) {
         val plan = runCatching { findNextPlan(context) }.getOrNull()
         if (plan == null) {
             cancel(context)
@@ -64,15 +63,15 @@ object ReminderScheduler {
         WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, policy, request)
     }
 
-    private fun findNextPlan(context: Context): ReminderPlan? = runBlocking {
+    private suspend fun findNextPlan(context: Context): ReminderPlan? {
         val reminderPrefs = context.reminderDataStore.data.first()
-        if (reminderPrefs[ReminderRepository.ENABLED] != true) return@runBlocking null
+        if (reminderPrefs[ReminderRepository.ENABLED] != true) return null
         val minutesBefore = (reminderPrefs[ReminderRepository.MINUTES_BEFORE] ?: 30).coerceIn(0, 1440)
         val schedulePrefs = context.scheduleDataStore.data.first()
         val payload = schedulePrefs[stringPreferencesKey("schedule_json")]
-        if (payload.isNullOrBlank()) return@runBlocking null
+        if (payload.isNullOrBlank()) return null
         val schedule = runCatching { ScheduleCodec.decode(JSONObject(payload)) }.getOrNull()
-            ?: return@runBlocking null
+            ?: return null
 
         val now = LocalDateTime.now()
         for (offset in 0L..3650L) {
@@ -83,13 +82,13 @@ object ReminderScheduler {
             val startAt = date.atTime(start)
             if (!startAt.isAfter(now)) continue
             val triggerAt = ReminderTiming.triggerAt(startAt, minutesBefore, now) ?: continue
-            return@runBlocking ReminderPlan(date, startAt, triggerAt)
+            return ReminderPlan(date, startAt, triggerAt)
         }
-        null
+        return null
     }
 
-    fun rescheduleIfEnabled(context: Context) {
-        val enabled = runBlocking { context.reminderDataStore.data.first()[ReminderRepository.ENABLED] == true }
+    suspend fun rescheduleIfEnabled(context: Context) {
+        val enabled = context.reminderDataStore.data.first()[ReminderRepository.ENABLED] == true
         if (enabled) enqueueNext(context, ExistingWorkPolicy.REPLACE)
     }
 
@@ -97,11 +96,11 @@ object ReminderScheduler {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
     }
 
-    internal fun showUpcomingShift(context: Context, dateText: String) {
-        val settings = runBlocking { context.reminderDataStore.data.first() }
+    internal suspend fun showUpcomingShift(context: Context, dateText: String) {
+        val settings = context.reminderDataStore.data.first()
         if (settings[ReminderRepository.ENABLED] != true) return
         val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return
-        val schedulePrefs = runBlocking { context.scheduleDataStore.data.first() }
+        val schedulePrefs = context.scheduleDataStore.data.first()
         val payload = schedulePrefs[stringPreferencesKey("schedule_json")]
         val schedule = payload?.let { runCatching { ScheduleCodec.decode(JSONObject(it)) }.getOrNull() }
             ?: return
@@ -132,13 +131,13 @@ object ReminderScheduler {
         }
     }
 
-    internal fun scheduleAfterWorker(context: Context) {
+    internal suspend fun scheduleAfterWorker(context: Context) {
         enqueueNext(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 }
 
-class ShiftReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result = try {
+class ShiftReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
         val date = inputData.getString("shift_date") ?: return Result.failure()
         ReminderScheduler.showUpcomingShift(applicationContext, date)
         ReminderScheduler.scheduleAfterWorker(applicationContext)
