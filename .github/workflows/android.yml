@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Generate ChineseZodiac lunar month index and verify with HKO (1901–2100)
+      - name: Generate ChineseZodiac lunar month starts and verify with HKO (1901–2100)
         run: python3 tools/generate_lunar_history.py --start-year 1901 --end-year 2100
       - name: Unit tests and Android lint
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon
