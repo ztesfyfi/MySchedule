@@ -39,7 +39,7 @@ class ReminderTimingTest {
     fun clampsLeadTimeToOneDay() {
         val start = LocalDateTime.of(2026, 12, 19, 9, 0)
         assertEquals(
-            now.plusSeconds(1),
+            now.plusHours(1),
             ReminderTiming.triggerAt(start, 5000, now)
         )
     }
