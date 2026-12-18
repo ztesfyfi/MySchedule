@@ -39,6 +39,7 @@ internal object ReminderTiming {
 
 object ReminderScheduler {
     private const val UNIQUE_WORK = "myschedule_upcoming_shift_reminder"
+    private const val LEGACY_UNIQUE_WORK = "myschedule_daily_shift_reminder"
     private const val CHANNEL_ID = "shift_reminders"
     private const val INPUT_DATE = "shift_date"
 
@@ -46,6 +47,7 @@ object ReminderScheduler {
 
     /** Schedule the next actual shift start, not a recurring wall-clock time. */
     suspend fun scheduleNext(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
         enqueueNext(context, ExistingWorkPolicy.REPLACE)
     }
 
@@ -89,11 +91,12 @@ object ReminderScheduler {
 
     suspend fun rescheduleIfEnabled(context: Context) {
         val enabled = context.reminderDataStore.data.first()[ReminderRepository.ENABLED] == true
-        if (enabled) enqueueNext(context, ExistingWorkPolicy.REPLACE)
+        if (enabled) scheduleNext(context) else cancel(context)
     }
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+        WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
     }
 
     internal suspend fun showUpcomingShift(context: Context, dateText: String) {
