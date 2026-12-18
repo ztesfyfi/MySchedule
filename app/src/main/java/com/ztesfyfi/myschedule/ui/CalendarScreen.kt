@@ -1,6 +1,7 @@
 package com.ztesfyfi.myschedule.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -103,19 +106,30 @@ internal fun CalendarScreen(
             Text("${month.year}年${month.monthValue}月", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
-        if (!compactCalendar) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!compactCalendar) Row(
+            Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .semantics { contentDescription = "班次统计，可横向滚动" },
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             visibleIds.distinct().forEach { id ->
                 val shift = data.shiftById(id) ?: return@forEach
                 val count = counts[id] ?: 0
                 Box(
-                    Modifier.weight(1f).height(30.dp)
-                        .background(shiftColor(shift), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 1.dp, vertical = 1.dp),
+                    Modifier.heightIn(min = 32.dp)
+                        .background(shiftColor(shift), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("${shift.name} ${count}", color = shiftContentColor(shiftColor(shift)), fontSize = shiftFontSize.sp,
-                        lineHeight = (shiftFontSize * 1.1f).sp, maxLines = 2,
-                        textAlign = TextAlign.Center)
+                    Text(
+                        "${shift.name} ${count}",
+                        color = shiftContentColor(shiftColor(shift)),
+                        fontSize = shiftFontSize.sp,
+                        lineHeight = (shiftFontSize * 1.1f).sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -138,7 +152,13 @@ internal fun CalendarScreen(
                                 val lunar = lunarDates[date.toString()].orEmpty()
                                 val dayLabel = calendarDisplayLabel(date, lunar, lunarDates)
                                 Column(
-                                    Modifier.fillMaxSize().background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
+                                    Modifier.fillMaxSize()
+                                        .background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
+                                        .then(
+                                            if (date == selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                            else Modifier
+                                        )
+                                        .semantics { selected = date == selected }
                                         .pointerInput(date) {
                                             detectTapGestures(
                                                 onTap = { onSelect(date) }, onLongPress = { onLongPress(date) }
