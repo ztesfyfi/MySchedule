@@ -50,7 +50,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -119,12 +118,12 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(12.dp).background(shiftColor(shift), RoundedCornerShape(3.dp)))
                         Text(shift.name, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium)
-                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = Color.Gray)
+                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
         val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
-        Text("循环长度：${data.cycle.size} 天 · 本月单日调整：$overrides 天", Modifier.padding(top = 8.dp), color = Color.Gray)
+        Text("循环长度：${data.cycle.size} 天 · 本月单日调整：$overrides 天", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
