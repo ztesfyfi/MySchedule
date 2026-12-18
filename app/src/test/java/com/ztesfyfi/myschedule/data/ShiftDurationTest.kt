@@ -16,6 +16,20 @@ class ShiftDurationTest {
         assertEquals(1440, Shift("x", "全天", "08:00", "08:00").durationMinutes)
     }
 
+    @Test fun parsedTimesUseNullableLocalTimeAndKeepExternalStrings() {
+        val shift = Shift("a", "早班", "07:05", "15:10")
+        assertEquals(java.time.LocalTime.of(7, 5), shift.startTime)
+        assertEquals(java.time.LocalTime.of(15, 10), shift.endTime)
+        assertEquals("07:05", shift.start)
+        assertEquals("15:10", shift.end)
+    }
+
+    @Test fun emptyTimesParseAsNull() {
+        val shift = Shift("r", "休息")
+        assertEquals(null, shift.startTime)
+        assertEquals(null, shift.endTime)
+    }
+
     @Test fun shiftsWithoutTimesHaveNoDuration() {
         assertEquals(null, Shift("r", "休息").durationMinutes)
     }
