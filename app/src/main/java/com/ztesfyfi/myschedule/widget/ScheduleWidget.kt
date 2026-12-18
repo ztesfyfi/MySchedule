@@ -11,6 +11,7 @@ import androidx.glance.background
 import androidx.glance.clickable
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -18,18 +19,14 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import androidx.glance.unit.FontWeight
 import androidx.glance.unit.dp
 import androidx.glance.unit.sp
-import androidx.glance.color.ColorProvider
 import androidx.glance.GlanceTheme
 import com.ztesfyfi.myschedule.MainActivity
 import com.ztesfyfi.myschedule.data.ScheduleCalculator
 import com.ztesfyfi.myschedule.data.ScheduleCodec
 import java.time.LocalDate
-import org.json.JSONObject
-import android.graphics.Color
 
 class ScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -63,7 +60,7 @@ class ScheduleWidget : GlanceAppWidget() {
                         val time = entry.third?.let { (start, end) ->
                             if (start.isBlank() || end.isBlank()) "未设置时间" else "$start – $end"
                         } ?: "休息 / 未排班"
-                        Text(time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
+                        Text(time, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp))
                     }
                     if (index == 0) Spacer(GlanceModifier.size(10.dp))
                 }
