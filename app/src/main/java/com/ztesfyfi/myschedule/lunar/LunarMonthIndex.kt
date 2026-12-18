@@ -74,7 +74,7 @@ object LunarMonthIndexCodec {
     fun toDailyLabels(text: String): Map<String, String> = toDailyLabels(decode(text))
 
     private fun dayLabel(day: Int): String = when (day) {
-        in 2..10 -> "初${dayDigits[day - 2]}"
+        in 2..10 -> "初${dayDigits[day - 1]}"
         11 -> "十一"
         12 -> "十二"
         13 -> "十三"
