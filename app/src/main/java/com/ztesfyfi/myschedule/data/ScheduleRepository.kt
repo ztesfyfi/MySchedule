@@ -1,6 +1,7 @@
 package com.ztesfyfi.myschedule.data
 
 import android.content.Context
+import com.ztesfyfi.myschedule.reminder.ReminderScheduler
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -193,6 +194,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             prefs[payloadKey] = encode(next)
             result = next
         }
+        ReminderScheduler.rescheduleIfEnabled(context)
         return checkNotNull(result)
     }
 
