@@ -52,6 +52,23 @@ class LunarMonthIndexTest {
     }
 
     @Test
+    fun expandsOnlyRequestedGregorianDateRange() {
+        val labels = LunarMonthIndexCodec.toDailyLabels(
+            """
+            2026-12-09|2026|11|0|30
+            2027-01-08|2026|12|0|29
+            2027-02-06|2027|1|0|30
+            """.trimIndent(),
+            rangeStart = java.time.LocalDate.parse("2027-01-01"),
+            rangeEnd = java.time.LocalDate.parse("2027-02-10")
+        )
+        assertEquals(null, labels["2026-12-31"])
+        assertEquals("廿四", labels["2027-01-01"])
+        assertEquals("正月", labels["2027-02-06"])
+        assertEquals("初五", labels["2027-02-10"])
+    }
+
+    @Test
     fun rejectsDiscontinuousMonthStarts() {
         val invalid = """
             2023-01-22|2023|1|0|30
