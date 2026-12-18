@@ -96,7 +96,7 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                         Box(Modifier.size(28.dp).padding(1.dp)) {
                             Box(Modifier.fillMaxWidth().size(26.dp).background(Color(candidate.toInt()), androidx.compose.foundation.shape.CircleShape)
                                 .clickable { color = candidate }) {
-                                if (color == candidate) Icon(Icons.Default.Close, null, modifier = Modifier.align(Alignment.Center).size(15.dp), tint = Color.White)
+                                if (color == candidate) Icon(Icons.Default.Close, null, modifier = Modifier.align(Alignment.Center).size(15.dp), tint = shiftContentColor(Color(candidate.toInt())))
                             }
                         }
                     }
