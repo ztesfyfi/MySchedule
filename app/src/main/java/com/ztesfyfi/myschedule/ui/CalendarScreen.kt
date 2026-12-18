@@ -113,7 +113,7 @@ internal fun CalendarScreen(
                         .padding(horizontal = 1.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("${shift.name} ${count}", color = Color.White, fontSize = shiftFontSize.sp,
+                    Text("${shift.name} ${count}", color = shiftContentColor(shiftColor(shift)), fontSize = shiftFontSize.sp,
                         lineHeight = (shiftFontSize * 1.1f).sp, maxLines = 2,
                         textAlign = TextAlign.Center)
                 }
@@ -172,7 +172,7 @@ internal fun CalendarScreen(
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.25f).padding(horizontal = 1.dp, vertical = 1.dp)
                                         .background(shiftColor(shift), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = Color.White, fontSize = shiftFontSize.sp,
+                                        Text(shift.name, color = shiftContentColor(shiftColor(shift)), fontSize = shiftFontSize.sp,
                                             lineHeight = (shiftFontSize * 1.1f).sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
@@ -194,7 +194,7 @@ internal fun CalendarScreen(
         if (!compactCalendar) Card(Modifier.fillMaxWidth().padding(top = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.background(shiftColor(chosen), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(chosen.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(chosen.name, color = shiftContentColor(shiftColor(chosen)), style = MaterialTheme.typography.titleMedium)
                 }
                 Column(Modifier.padding(start = 12.dp)) {
                     if (chosen.start.isNotBlank() && chosen.end.isNotBlank()) Text("${chosen.start} – ${chosen.end}", style = MaterialTheme.typography.bodySmall)
