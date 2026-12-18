@@ -50,7 +50,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -83,7 +82,7 @@ internal fun ShiftScreen(modifier: Modifier, shifts: List<Shift>, onAdd: () -> U
                     Box(Modifier.size(14.dp).background(shiftColor(shift), androidx.compose.foundation.shape.CircleShape))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(shift.name, fontWeight = FontWeight.Medium)
-                        if (shift.start.isNotBlank() && shift.end.isNotBlank()) Text("${shift.start} – ${shift.end}", color = Color.Gray, fontSize = 12.sp)
+                        if (shift.start.isNotBlank() && shift.end.isNotBlank()) Text("${shift.start} – ${shift.end}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
                     TextButton({ onEdit(shift) }) { Text("编辑") }
                     TextButton({ onDelete(shift) }, enabled = shifts.size > 1) { Text("删除", color = MaterialTheme.colorScheme.error) }
