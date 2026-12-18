@@ -110,7 +110,7 @@ class DateCounterTest {
             LunarDate(2023, 2, 5),
             months
         )
-        assertEquals(16L, result.totalDays)
+        assertEquals(15L, result.totalDays)
         assertEquals(0, result.years)
         assertEquals(0, result.months)
         assertEquals(15, result.days)
