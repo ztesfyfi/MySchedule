@@ -52,6 +52,17 @@ class DateCounterTest {
     }
 
     @Test
+    fun exampleLunarDateInYear2000MapsToHkoGregorianDate() {
+        val history = LunarHistoryCodec.decode(
+            "2000-08-29|2000|8|1|0"
+        )
+        assertEquals(
+            LocalDate.parse("2000-08-29"),
+            DateCounter.findGregorian(LunarDate(2000, 8, 1), history)
+        )
+    }
+
+    @Test
     fun lunarHistoryCanResolveLeapMonthSeparately() {
         val history = LunarHistoryCodec.decode(
             """
