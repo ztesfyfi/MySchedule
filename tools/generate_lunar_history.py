@@ -19,7 +19,7 @@ from pathlib import Path
 SOURCE_URL = "https://chinesezodiac.com/data/chinese-calendar/v1/lunar-months.json"
 HKO_URL = "https://www.hko.gov.hk/tc/gts/time/calendar/text/files/T{year}c.txt"
 USER_AGENT = "MySchedule-Lunar-Month-Index/2.0"
-DATE_RE = re.compile(r"^(\\d{4})年(\\d{1,2})月(\\d{1,2})日")
+DATE_RE = re.compile(r"^(\d{4})年(\d{1,2})月(\d{1,2})日")
 MONTHS = {
     "正月": 1, "一月": 1, "二月": 2, "三月": 3, "四月": 4,
     "五月": 5, "六月": 6, "七月": 7, "八月": 8, "九月": 9,
