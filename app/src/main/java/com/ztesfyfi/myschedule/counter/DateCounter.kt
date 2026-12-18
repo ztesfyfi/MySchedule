@@ -11,7 +11,7 @@ data class LunarDate(
     val leapMonth: Boolean = false
 ) {
     init {
-        require(year in 1901..2100)
+        require(year in 1900..2100)
         require(month in 1..12)
         require(day in 1..30)
     }
