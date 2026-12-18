@@ -27,8 +27,8 @@ def extract_year(year: int) -> dict[str, str]:
         first, second = HKO_TERMS[(month - 1) * 2:(month - 1) * 2 + 2]
         app_names = TERMS[(month - 1) * 2:(month - 1) * 2 + 2]
         pair = re.compile(
-            re.escape(first) + r"\\s*[：:]\\s*" + re.escape(second)
-            + r"\\s*[：:]\\s*(\\d{1,2})\\s*日\\s*(\\d{1,2})\\s*日?"
+            re.escape(first) + r"\s*[：:]\s*" + re.escape(second)
+            + r"\s*[：:]\s*(\d{1,2})\s*日\s*(\d{1,2})\s*日?"
         )
         match = pair.search(text)
         if not match:
