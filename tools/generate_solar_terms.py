@@ -9,6 +9,7 @@ import argparse, datetime, io, json, re, urllib.request
 from pathlib import Path
 
 TERMS = ["小寒", "大寒", "立春", "雨水", "惊蛰", "春分", "清明", "谷雨", "立夏", "小满", "芒种", "夏至", "小暑", "大暑", "立秋", "处暑", "白露", "秋分", "寒露", "霜降", "立冬", "小雪", "大雪", "冬至"]
+HKO_TERMS = ["小寒", "大寒", "立春", "雨水", "驚蟄", "春分", "清明", "穀雨", "立夏", "小滿", "芒種", "夏至", "小暑", "大暑", "立秋", "處暑", "白露", "秋分", "寒露", "霜降", "立冬", "小雪", "大雪", "冬至"]
 PDF_URL = "https://www.weather.gov.hk/tc/gts/time/calendar/pdf/files/{year}.pdf"
 DEFAULT_OUTPUT = Path("app/src/main/assets/solar_terms.json")
 
@@ -23,7 +24,8 @@ def extract_year(year: int) -> dict[str, str]:
     text = "\n".join(page.extract_text() or "" for page in pdf.pages)
     result: dict[str, str] = {}
     for month in range(1, 13):
-        first, second = TERMS[(month - 1) * 2:(month - 1) * 2 + 2]
+        first, second = HKO_TERMS[(month - 1) * 2:(month - 1) * 2 + 2]
+        app_names = TERMS[(month - 1) * 2:(month - 1) * 2 + 2]
         pair = re.compile(
             re.escape(first) + r"\\s*[：:]\\s*" + re.escape(second)
             + r"\\s*[：:]\\s*(\\d{1,2})\\s*日\\s*(\\d{1,2})\\s*日?"
@@ -31,7 +33,7 @@ def extract_year(year: int) -> dict[str, str]:
         match = pair.search(text)
         if not match:
             raise ValueError(f"{year} 年第 {month} 月节气日期解析失败：{first}/{second}")
-        for name, day_text in zip((first, second), match.groups()):
+        for name, day_text in zip(app_names, match.groups()):
             date = datetime.date(year, month, int(day_text))
             result[date.isoformat()] = name
     if len(result) != 24:
