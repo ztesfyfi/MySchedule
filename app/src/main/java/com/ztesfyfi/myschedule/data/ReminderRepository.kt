@@ -11,8 +11,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
 
 internal val Context.reminderDataStore by preferencesDataStore(name = "shift_reminder_v1")
 
@@ -47,7 +45,7 @@ class ReminderRepository @Inject constructor(
 ) {
     val settings: Flow<ReminderSettings> = context.reminderDataStore.data.map { values ->
         ReminderSettings(
-            byShift = decodeConfigs(values[SHIFT_CONFIGS]),
+            byShift = ReminderConfigCodec.decode(values[SHIFT_CONFIGS]),
             legacyEnabled = values[LEGACY_ENABLED_KEY] ?: false,
             legacyMinutesBefore = (values[LEGACY_MINUTES_KEY] ?: 30).coerceIn(0, 1440)
         )
@@ -58,55 +56,11 @@ class ReminderRepository @Inject constructor(
     suspend fun save(shiftId: String, config: ShiftReminderConfig) {
         require(shiftId.isNotBlank()) { "班次 ID 无效" }
         context.reminderDataStore.edit { values ->
-            val current = decodeConfigs(values[SHIFT_CONFIGS]).toMutableMap()
+            val current = ReminderConfigCodec.decode(values[SHIFT_CONFIGS]).toMutableMap()
             current[shiftId] = config.normalized()
-            values[SHIFT_CONFIGS] = encodeConfigs(current)
+            values[SHIFT_CONFIGS] = ReminderConfigCodec.encode(current)
         }
         ReminderScheduler.scheduleNext(context)
-    }
-
-    private fun decodeConfigs(payload: String?): Map<String, ShiftReminderConfig> {
-        if (payload.isNullOrBlank()) return emptyMap()
-        return runCatching {
-            val root = JSONObject(payload)
-            buildMap {
-                val keys = root.keys()
-                while (keys.hasNext()) {
-                    val id = keys.next()
-                    val item = root.optJSONObject(id) ?: continue
-                    put(id, ShiftReminderConfig(
-                        startEnabled = item.optBoolean("startEnabled", false),
-                        endEnabled = item.optBoolean("endEnabled", false),
-                        startMinutesBefore = item.optJSONArray("startMinutesBefore").toIntList(),
-                        endMinutesBefore = item.optJSONArray("endMinutesBefore").toIntList(),
-                        soundEnabled = item.optBoolean("soundEnabled", true),
-                        vibrationEnabled = item.optBoolean("vibrationEnabled", true)
-                    ).normalized())
-                }
-            }
-        }.getOrDefault(emptyMap())
-    }
-
-    private fun encodeConfigs(configs: Map<String, ShiftReminderConfig>): String {
-        val root = JSONObject()
-        configs.forEach { (id, config) ->
-            val safe = config.normalized()
-            root.put(id, JSONObject()
-                .put("startEnabled", safe.startEnabled)
-                .put("endEnabled", safe.endEnabled)
-                .put("startMinutesBefore", JSONArray(safe.startMinutesBefore))
-                .put("endMinutesBefore", JSONArray(safe.endMinutesBefore))
-                .put("soundEnabled", safe.soundEnabled)
-                .put("vibrationEnabled", safe.vibrationEnabled))
-        }
-        return root.toString()
-    }
-
-    private fun JSONArray?.toIntList(): List<Int> {
-        if (this == null) return emptyList()
-        return (0 until length()).mapNotNull { index ->
-            optInt(index, Int.MIN_VALUE).takeIf { it in 0..1440 }
-        }.distinct().sortedDescending()
     }
 
     companion object {
