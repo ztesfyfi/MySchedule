@@ -259,6 +259,11 @@ object ReminderScheduler {
         }
     }
 
+    suspend fun rescheduleIfEnabled(context: Context) {
+        // Per-shift rules determine whether any reminder is actually eligible.
+        scheduleNext(context)
+    }
+
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
         WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
