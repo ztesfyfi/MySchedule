@@ -2,6 +2,9 @@ package com.ztesfyfi.myschedule.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.ztesfyfi.myschedule.data.ReminderSettings
 import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.data.ShiftReminderConfig
+import com.ztesfyfi.myschedule.reminder.ReminderScheduler
 
 @Composable
 internal fun ReminderScreen(
@@ -73,6 +78,22 @@ internal fun ReminderScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("排班提醒", style = MaterialTheme.typography.headlineSmall)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !ReminderScheduler.canUseExactAlarms(context)) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("尚未授予精确闹钟权限", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "开启后，系统可在 App 退到后台或手机休眠时按设定时间触发提醒。未授权时将使用系统后台任务，提醒可能延迟。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(onClick = {
+                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+                        runCatching { context.startActivity(intent) }
+                    }) { Text("开启精确闹钟权限") }
+                }
+            }
+        }
         Text(
             "每个班次独立设置。上班和下班提醒分别控制，提前时间可自由添加、修改或删除。",
             color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -1,12 +1,17 @@
 package com.ztesfyfi.myschedule.reminder
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -32,7 +37,12 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +65,9 @@ internal object ReminderEventTime {
 object ReminderScheduler {
     private const val UNIQUE_WORK = "myschedule_upcoming_shift_reminder"
     private const val LEGACY_UNIQUE_WORK = "myschedule_daily_shift_reminder"
+    private const val ALARM_PREFS = "myschedule_reminder_alarms"
+    private const val SCHEDULED_KEYS = "scheduled_keys_v1"
+    private const val HORIZON_DAYS = 30L
     private val FIRED_KEY = stringPreferencesKey("fired_reminders_v2")
 
     private data class ReminderPlan(
@@ -63,17 +76,125 @@ object ReminderScheduler {
         val eventType: String,
         val minutesBefore: Int,
         val triggerAt: LocalDateTime
-    )
+    ) {
+        val key: String get() = reminderKey(date, shiftId, eventType, minutesBefore)
+    }
 
     suspend fun scheduleNext(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
-        enqueueNext(context, ExistingWorkPolicy.REPLACE)
+        if (canUseExactAlarms(context)) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+            scheduleExactAlarms(context)
+        } else {
+            cancelExactAlarms(context)
+            enqueueFallback(context, ExistingWorkPolicy.REPLACE)
+        }
     }
 
-    private suspend fun enqueueNext(context: Context, policy: ExistingWorkPolicy) {
+    fun canUseExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val manager = context.getSystemService(AlarmManager::class.java)
+        return manager.canScheduleExactAlarms()
+    }
+
+    private suspend fun scheduleExactAlarms(context: Context) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val settings = readReminderSettings(context)
+        val schedule = readSchedule(context)
+        if (schedule == null) {
+            cancelExactAlarms(context)
+            return
+        }
+        val fired = readFiredReminders(context)
+        val now = LocalDateTime.now()
+        val plans = mutableListOf<ReminderPlan>()
+        for (offset in 0L..HORIZON_DAYS) {
+            val date = LocalDate.now().plusDays(offset)
+            val shiftId = ScheduleCalculator.shiftFor(schedule, date)
+            val shift = schedule.shiftById(shiftId) ?: continue
+            val config = settings.forShift(shiftId)
+            val start = shift.startTime ?: continue
+            val end = shift.endTime ?: continue
+            if (config.startEnabled) {
+                val eventAt = date.atTime(start)
+                config.startMinutesBefore.forEach { minutes ->
+                    val key = reminderKey(date, shiftId, "start", minutes)
+                    if (key !in fired) ReminderTiming.triggerAt(eventAt, minutes, now)?.let {
+                        plans += ReminderPlan(date, shiftId, "start", minutes, it)
+                    }
+                }
+            }
+            if (config.endEnabled) {
+                val eventAt = ReminderEventTime.endAt(date, start, end)
+                config.endMinutesBefore.forEach { minutes ->
+                    val key = reminderKey(date, shiftId, "end", minutes)
+                    if (key !in fired) ReminderTiming.triggerAt(eventAt, minutes, now)?.let {
+                        plans += ReminderPlan(date, shiftId, "end", minutes, it)
+                    }
+                }
+            }
+        }
+
+        val newKeys = plans.mapTo(mutableSetOf()) { it.key }
+        val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
+        val oldKeys = prefs.getStringSet(SCHEDULED_KEYS, emptySet()).orEmpty().toSet()
+        (oldKeys - newKeys).forEach { cancelAlarm(context, it) }
+
+        plans.forEach { plan ->
+            val pending = pendingIntent(context, plan, PendingIntent.FLAG_UPDATE_CURRENT)
+            val triggerMillis = plan.triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            try {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
+            } catch (_: SecurityException) {
+                // Permission can be revoked between the permission check and scheduling.
+                enqueueFallback(context, ExistingWorkPolicy.REPLACE)
+                return
+            }
+        }
+        prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).apply()
+    }
+
+    private fun pendingIntent(context: Context, plan: ReminderPlan, extraFlags: Int = 0): PendingIntent {
+        val key = plan.key
+        val intent = Intent(context, ShiftReminderReceiver::class.java).apply {
+            action = ACTION_FIRE
+            data = Uri.parse("myschedule://reminder/${Uri.encode(key)}")
+            putExtra("shift_date", plan.date.toString())
+            putExtra("shift_id", plan.shiftId)
+            putExtra("event_type", plan.eventType)
+            putExtra("minutes_before", plan.minutesBefore)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            key.hashCode(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or extraFlags
+        )
+    }
+
+    private fun cancelAlarm(context: Context, key: String) {
+        val intent = Intent(context, ShiftReminderReceiver::class.java).apply {
+            action = ACTION_FIRE
+            data = Uri.parse("myschedule://reminder/${Uri.encode(key)}")
+        }
+        val pending = PendingIntent.getBroadcast(
+            context, key.hashCode(), intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        context.getSystemService(AlarmManager::class.java).cancel(pending)
+        pending.cancel()
+    }
+
+    private fun cancelExactAlarms(context: Context) {
+        val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
+        prefs.getStringSet(SCHEDULED_KEYS, emptySet()).orEmpty().toList().forEach { cancelAlarm(context, it) }
+        prefs.edit().remove(SCHEDULED_KEYS).apply()
+    }
+
+    private suspend fun enqueueFallback(context: Context, policy: ExistingWorkPolicy) {
         val plan = runCatching { findNextPlan(context) }.getOrNull()
         if (plan == null) {
-            cancel(context)
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             return
         }
         val delay = Duration.between(LocalDateTime.now(), plan.triggerAt).toMillis().coerceAtLeast(1_000)
@@ -95,7 +216,6 @@ object ReminderScheduler {
         val fired = readFiredReminders(context)
         val now = LocalDateTime.now()
         var best: ReminderPlan? = null
-
         for (offset in 0L..3650L) {
             val date = LocalDate.now().plusDays(offset)
             val shiftId = ScheduleCalculator.shiftFor(schedule, date)
@@ -103,7 +223,6 @@ object ReminderScheduler {
             val config = settings.forShift(shiftId)
             val start = shift.startTime ?: continue
             val end = shift.endTime ?: continue
-
             if (config.startEnabled) {
                 val eventAt = date.atTime(start)
                 config.startMinutesBefore.forEach { minutes ->
@@ -144,11 +263,7 @@ object ReminderScheduler {
     }
 
     internal suspend fun markReminderFired(
-        context: Context,
-        dateText: String,
-        shiftId: String,
-        eventType: String,
-        minutesBefore: Int
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
     ) {
         val key = "$dateText|$shiftId|$eventType|$minutesBefore"
         val cutoff = LocalDate.now().minusDays(2)
@@ -202,11 +317,7 @@ object ReminderScheduler {
     }
 
     internal suspend fun showReminder(
-        context: Context,
-        dateText: String,
-        shiftId: String,
-        eventType: String,
-        minutesBefore: Int
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
     ) {
         val settings = readReminderSettings(context)
         val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return
@@ -220,7 +331,6 @@ object ReminderScheduler {
             config.endEnabled && minutesBefore in config.endMinutesBefore
         }
         if (!enabled) return
-
         val start = shift.startTime ?: return
         val eventAt = if (eventType == "start") date.atTime(start)
             else ReminderEventTime.endAt(date, start, shift.endTime ?: return)
@@ -230,9 +340,9 @@ object ReminderScheduler {
         createChannel(context, channelId, config.soundEnabled, config.vibrationEnabled)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("${shift.name}$label提醒")
+            .setContentTitle("${shift.name}${label}提醒")
             .setContentText("$lead：${eventAt.toLocalTime()}")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("${date} · ${shift.name} · $lead · ${eventAt.toLocalTime()}"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$date · ${shift.name} · $lead · ${eventAt.toLocalTime()}"))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()
@@ -259,18 +369,60 @@ object ReminderScheduler {
         }
     }
 
-    suspend fun rescheduleIfEnabled(context: Context) {
-        // Per-shift rules determine whether any reminder is actually eligible.
-        scheduleNext(context)
-    }
+    suspend fun rescheduleIfEnabled(context: Context) = scheduleNext(context)
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
         WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
+        cancelExactAlarms(context)
     }
 
     internal suspend fun scheduleAfterWorker(context: Context) {
-        enqueueNext(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        if (canUseExactAlarms(context)) scheduleExactAlarms(context)
+        else enqueueFallback(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+    }
+
+    private const val ACTION_FIRE = "com.ztesfyfi.myschedule.action.FIRE_SHIFT_REMINDER"
+}
+
+class ShiftReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != "com.ztesfyfi.myschedule.action.FIRE_SHIFT_REMINDER") return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val date = intent.getStringExtra("shift_date") ?: return@launch
+                val shiftId = intent.getStringExtra("shift_id") ?: return@launch
+                val eventType = intent.getStringExtra("event_type") ?: return@launch
+                val minutes = intent.getIntExtra("minutes_before", -1)
+                ReminderScheduler.markReminderFired(context, date, shiftId, eventType, minutes)
+                ReminderScheduler.showReminder(context, date, shiftId, eventType, minutes)
+                ReminderScheduler.scheduleNext(context)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+class ReminderRescheduleReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val accepted = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.intent.action.DATE_CHANGED"
+        )
+        if (intent.action !in accepted) return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                ReminderScheduler.scheduleNext(context)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
