@@ -34,7 +34,8 @@ private data class WidgetEntry(
     val date: LocalDate,
     val name: String,
     val times: Pair<String, String>?,
-    val color: Int
+    val color: Int,
+    val isOverride: Boolean
 )
 
 class ScheduleWidget : GlanceAppWidget() {
@@ -51,7 +52,8 @@ class ScheduleWidget : GlanceAppWidget() {
                 date = date,
                 name = shift?.name ?: "暂无排班",
                 times = shift?.let { it.start to it.end },
-                color = shift?.color?.toInt() ?: 0xFF777777.toInt()
+                color = shift?.color?.toInt() ?: 0xFF777777.toInt(),
+                isOverride = date.toString() in (data?.overrides ?: emptyMap())
             )
         }
 
@@ -75,9 +77,10 @@ class ScheduleWidget : GlanceAppWidget() {
                 entries.forEachIndexed { index, entry ->
                     Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                         Column {
+                            val dayLabel = if (index == 0) "今天" else "明天"
+                            val dateLabel = "${entry.date.monthValue}/${entry.date.dayOfMonth}"
                             Text(
-                                if (index == 0) "今天 · ${entry.date.monthValue}/${entry.date.dayOfMonth}"
-                                else "明天 · ${entry.date.monthValue}/${entry.date.dayOfMonth}",
+                                "$dayLabel · $dateLabel${if (entry.isOverride) " · 已调整" else ""}",
                                 style = TextStyle(
                                     color = GlanceTheme.colors.onSurface,
                                     fontSize = 12.sp
