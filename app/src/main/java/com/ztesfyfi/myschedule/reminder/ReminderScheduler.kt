@@ -412,7 +412,8 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            "android.intent.action.DATE_CHANGED"
+            "android.intent.action.DATE_CHANGED",
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
         )
         if (intent.action !in accepted) return
         val pending = goAsync()
