@@ -59,6 +59,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ztesfyfi.myschedule.BuildConfig
@@ -97,7 +99,7 @@ internal fun ProfileScreen(
             Text("月历简洁模式", style = MaterialTheme.typography.titleSmall)
             Text("隐藏班次统计图例和选中日期详情，保留公历、农历与班次。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        androidx.compose.material3.Switch(checked = compactCalendar, onCheckedChange = onCompactCalendar)
+        androidx.compose.material3.Switch(checked = compactCalendar, onCheckedChange = onCompactCalendar, modifier = Modifier.semantics { contentDescription = "月历简洁模式" })
     }
     Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text("数据备份", style = MaterialTheme.typography.titleMedium)
@@ -115,6 +117,6 @@ private fun FontSizeSetting(label: String, value: Float, min: Float, max: Float,
             Text(label)
             Text("${value.toInt()} sp", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        androidx.compose.material3.Slider(value = value, onValueChange = onChange, valueRange = min..max, steps = (max - min).toInt() - 1)
+        androidx.compose.material3.Slider(value = value, onValueChange = onChange, valueRange = min..max, steps = (max - min).toInt() - 1, modifier = Modifier.semantics { contentDescription = "$label 字号" })
     }
 }

@@ -199,7 +199,7 @@ internal fun CalendarScreen(
                                             fontSize = dateFontSize.sp, lineHeight = (dateFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.20f), contentAlignment = Alignment.Center) {
-                                        if (dayLabel.isNotEmpty()) Text(dayLabel, color = if (dayLabel == lunar) Color(0xFF777777) else Color(0xFFB36B24),
+                                        if (dayLabel.isNotEmpty()) Text(dayLabel, color = if (dayLabel == lunar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
                                             fontSize = lunarFontSize.sp, lineHeight = (lunarFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.25f).padding(horizontal = 1.dp, vertical = 1.dp)
