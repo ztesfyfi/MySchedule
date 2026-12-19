@@ -1,6 +1,9 @@
 package com.ztesfyfi.myschedule.reminder
 
+import com.ztesfyfi.myschedule.data.ShiftReminderConfig
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,10 +14,7 @@ class ReminderTimingTest {
     @Test
     fun schedulesNMinutesBeforeShiftStart() {
         val start = LocalDateTime.of(2026, 12, 18, 9, 30)
-        assertEquals(
-            LocalDateTime.of(2026, 12, 18, 9, 0),
-            ReminderTiming.triggerAt(start, 30, now)
-        )
+        assertEquals(LocalDateTime.of(2026, 12, 18, 9, 0), ReminderTiming.triggerAt(start, 30, now))
     }
 
     @Test
@@ -38,9 +38,28 @@ class ReminderTimingTest {
     @Test
     fun clampsLeadTimeToOneDay() {
         val start = LocalDateTime.of(2026, 12, 19, 9, 0)
+        assertEquals(now.plusHours(1), ReminderTiming.triggerAt(start, 5000, now))
+    }
+
+    @Test
+    fun overnightShiftEndBelongsToFollowingDay() {
         assertEquals(
-            now.plusHours(1),
-            ReminderTiming.triggerAt(start, 5000, now)
+            LocalDateTime.of(2026, 12, 19, 7, 0),
+            ReminderEventTime.endAt(LocalDate.of(2026, 12, 18), LocalTime.of(22, 0), LocalTime.of(7, 0))
         )
+    }
+
+    @Test
+    fun daytimeShiftEndStaysOnSameDay() {
+        assertEquals(
+            LocalDateTime.of(2026, 12, 18, 15, 0),
+            ReminderEventTime.endAt(LocalDate.of(2026, 12, 18), LocalTime.of(7, 0), LocalTime.of(15, 0))
+        )
+    }
+
+    @Test
+    fun customReminderTimesAreValidatedDeduplicatedAndSorted() {
+        val config = ShiftReminderConfig(startEnabled = true, startMinutesBefore = listOf(30, -1, 0, 30, 1500, 90)).normalized()
+        assertEquals(listOf(90, 30, 0), config.startMinutesBefore)
     }
 }

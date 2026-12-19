@@ -7,6 +7,7 @@ import com.ztesfyfi.myschedule.data.DisplaySettings
 import com.ztesfyfi.myschedule.data.DisplaySettingsRepository
 import com.ztesfyfi.myschedule.data.ReminderRepository
 import com.ztesfyfi.myschedule.data.ReminderSettings
+import com.ztesfyfi.myschedule.data.ShiftReminderConfig
 import com.ztesfyfi.myschedule.data.ScheduleRepository
 import com.ztesfyfi.myschedule.data.Shift
 import com.ztesfyfi.myschedule.lunar.HkoLunarCalendar
@@ -94,7 +95,7 @@ class ScheduleViewModel @Inject constructor(
         localState.value = localState.value.copy(message = message)
     }
 
-    fun saveReminder(settings: ReminderSettings) = viewModelScope.launch { reminderRepository.save(settings) }
+    fun saveReminder(shiftId: String, config: ShiftReminderConfig) = viewModelScope.launch { reminderRepository.save(shiftId, config) }
 
     fun setDateFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setDateFontSize(value) }
     fun setLunarFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setLunarFontSize(value) }
