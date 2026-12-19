@@ -25,6 +25,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Generate ChineseZodiac lunar month starts and verify with HKO (1901–2100)
         run: python3 tools/generate_lunar_history.py --start-year 1901 --end-year 2100
+      - name: Generate current and next two years of HKO solar terms
+        run: |
+          python3 -m pip install --disable-pip-version-check pypdf==5.9.0
+          YEAR=$(TZ=Asia/Shanghai date +%Y)
+          python3 tools/generate_solar_terms.py --start-year "$YEAR" --years 3
       - name: Unit tests and Android lint
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon
       - name: Compose UI tests on Android emulator
@@ -86,6 +91,11 @@ jobs:
           echo "Preparing release ${VERSION_NAME}"
       - name: Generate ChineseZodiac lunar month index and verify with HKO (1901–2100)
         run: python3 tools/generate_lunar_history.py --start-year 1901 --end-year 2100
+      - name: Generate current and next two years of HKO solar terms
+        run: |
+          python3 -m pip install --disable-pip-version-check pypdf==5.9.0
+          YEAR=$(TZ=Asia/Shanghai date +%Y)
+          python3 tools/generate_solar_terms.py --start-year "$YEAR" --years 3
       - name: Build signed release APK
         run: ./gradlew assembleRelease -PbuildNumber="$GITHUB_RUN_NUMBER" -PversionMinor="$VERSION_MINOR" --no-daemon
       - name: Verify release APK signature and lunar data
