@@ -49,8 +49,8 @@ class ScheduleCalculatorTest {
         )
         longSchedule.validate()
         assertEquals("a", longSchedule.shiftFor(LocalDate.of(2026, 1, 1)))
-        assertEquals("b", longSchedule.shiftFor(LocalDate.of(2035, 12, 28)))
-        assertEquals(UNASSIGNED_SHIFT_ID, longSchedule.shiftFor(LocalDate.of(2035, 12, 29)))
+        assertEquals("b", longSchedule.shiftFor(LocalDate.of(2035, 12, 29)))
+        assertEquals(UNASSIGNED_SHIFT_ID, longSchedule.shiftFor(LocalDate.of(2035, 12, 30)))
     }
 
     @Test fun `validation accepts unassigned override`() {
