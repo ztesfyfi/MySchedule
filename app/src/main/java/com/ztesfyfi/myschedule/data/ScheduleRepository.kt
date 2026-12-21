@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onEach
 import org.json.JSONObject
 
 internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
@@ -47,7 +49,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             val oldNames = legacy.getString("shifts", "休息,早班,中班,夜班,出夜")
                 .orEmpty().split(",").map(String::trim).filter(String::isNotEmpty).distinct()
             val names = oldNames.ifEmpty { listOf("休息") }
-            val ids = names.associate { stableId(it) to it }
+            val ids = names.associate { it to stableId(it) }
             val oldColors = runCatching {
                 legacy.getString("shiftColors", "{}")!!.let(::JSONObject).let { obj ->
                     obj.keys().asSequence().associateWith { obj.getLong(it) }
