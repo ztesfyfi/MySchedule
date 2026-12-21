@@ -29,10 +29,16 @@ class ScheduleCodecTest {
 
     @Test fun `stale override references are discarded on load`() {
         val original = ScheduleData(shifts = listOf(Shift("a", "早班")), cycle = listOf("a"),
+            anchor = LocalDate.of(2026, 12, 11), durationDays = 30,
             overrides = mapOf("2026-12-12" to "deleted", "2026-12-13" to "a"))
         val decoded = ScheduleRepository.decode(JSONObject(ScheduleRepository.encode(original)))
         assertEquals(mapOf("2026-12-13" to "a"), decoded.overrides)
     }
+    @Test fun `out of range and malformed overrides are removed on load`() {
+        val payload = """{"shifts":[{"id":"a","name":"早班"}],"cycle":["a"],"anchor":"2026-12-11","durationDays":3,"overrides":{"2026-12-10":"a","2026-12-12":"a","2026-12-14":"a","bad-date":"a"}}"""
+        assertEquals(mapOf("2026-12-12" to "a"), ScheduleCodec.decode(payload).overrides)
+    }
+
     @Test fun `stale cycle references are removed on load`() {
         val payload = """{"shifts":[{"id":"a","name":"早班"}],"cycle":["deleted","a"],"anchor":"2026-12-11","durationDays":10}"""
         assertEquals(listOf("a"), ScheduleCodec.decode(payload).cycle)
