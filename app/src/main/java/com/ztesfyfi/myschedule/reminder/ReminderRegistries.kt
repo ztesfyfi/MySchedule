@@ -54,6 +54,6 @@ internal object ReminderClaimPolicy {
         val expiresAt = if (claimedAtMillis > Long.MAX_VALUE - leaseMillis) Long.MAX_VALUE
             else claimedAtMillis + leaseMillis
         val leaseActive = nowMillis >= claimedAtMillis && nowMillis - claimedAtMillis < leaseMillis
-        return if (leaseActive) maxOf(plannedAtMillis, expiresAt) else plannedAt
+        return if (leaseActive) maxOf(plannedAtMillis, expiresAt) else plannedAtMillis
     }
 }
