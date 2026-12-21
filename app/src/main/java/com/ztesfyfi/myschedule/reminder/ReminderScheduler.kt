@@ -162,7 +162,11 @@ object ReminderScheduler {
         val newKeys = plans.mapTo(mutableSetOf()) { it.key }
         val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
         val oldKeys = prefs.getStringSet(SCHEDULED_KEYS, emptySet()).orEmpty().toSet()
+        // Reconcile removed alarms first, then persist the complete desired ledger before
+        // creating new alarms. If the process dies mid-scheduling, the next run can
+        // safely recreate every desired alarm and still knows which stale alarms to cancel.
         (oldKeys - newKeys).forEach { cancelAlarm(context, it) }
+        prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).commit()
 
         plans.forEach { plan ->
             val pending = pendingIntent(context, plan, PendingIntent.FLAG_UPDATE_CURRENT)
@@ -177,7 +181,6 @@ object ReminderScheduler {
                 return
             }
         }
-        prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).apply()
     }
 
     private fun pendingIntent(context: Context, plan: ReminderPlan, extraFlags: Int = 0): PendingIntent {
@@ -293,24 +296,37 @@ object ReminderScheduler {
 
     private suspend fun readFiredReminders(context: Context): Set<String> {
         val cutoff = LocalDate.now().minusDays(2)
-        val payload = context.reminderDataStore.data.first()[FIRED_KEY]
-        return decodeFired(payload).filterTo(mutableSetOf()) { key ->
-            val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
-            date != null && !date.isBefore(cutoff)
+        var kept = emptySet<String>()
+        context.reminderDataStore.edit { values ->
+            kept = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { key ->
+                val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
+                date != null && !date.isBefore(cutoff)
+            }
+            val encoded = JSONArray(kept.sorted()).toString()
+            if (values[FIRED_KEY] != encoded) values[FIRED_KEY] = encoded
         }
+        return kept
     }
 
     private suspend fun readClaimedReminders(context: Context): Map<String, Long> {
-        val payload = context.reminderDataStore.data.first()[CLAIMED_KEY].orEmpty()
-        val root = runCatching { JSONObject(payload) }.getOrDefault(JSONObject())
-        return buildMap {
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val timestamp = root.optLong(key, 0L)
-                if (timestamp > 0L) put(key, timestamp)
+        val now = System.currentTimeMillis()
+        var kept = emptyMap<String, Long>()
+        context.reminderDataStore.edit { values ->
+            val root = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            kept = buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val timestamp = root.optLong(key, 0L)
+                    if (timestamp > 0L && !ReminderClaimPolicy.canClaim(false, timestamp, now, CLAIM_LEASE_MILLIS)) {
+                        put(key, timestamp)
+                    }
+                }
             }
+            val encoded = JSONObject().apply { kept.toSortedMap().forEach { (key, timestamp) -> put(key, timestamp) } }.toString()
+            if (values[CLAIMED_KEY] != encoded) values[CLAIMED_KEY] = encoded
         }
+        return kept
     }
 
     private fun deferForActiveClaim(
