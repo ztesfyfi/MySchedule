@@ -84,4 +84,32 @@ class ReminderTimingTest {
         assertEquals(true, ReminderClaimPolicy.canClaim(false, 1L, 300_001L, 300_000L))
         assertEquals(true, ReminderClaimPolicy.canClaim(false, 20_000L, 10_000L, 300_000L))
     }
+
+    @Test
+    fun activeReminderClaimDefersRetryUntilLeaseExpires() {
+        assertEquals(
+            310_000L,
+            ReminderClaimPolicy.deferUntilLeaseExpires(20_000L, 10_000L, 10_000L, 300_000L)
+        )
+    }
+
+    @Test
+    fun expiredOrMissingClaimDoesNotDelayPlannedReminder() {
+        assertEquals(
+            20_000L,
+            ReminderClaimPolicy.deferUntilLeaseExpires(20_000L, null, 10_000L, 300_000L)
+        )
+        assertEquals(
+            20_000L,
+            ReminderClaimPolicy.deferUntilLeaseExpires(20_000L, 1L, 400_000L, 300_000L)
+        )
+    }
+
+    @Test
+    fun activeClaimRetryNeverSchedulesInThePast() {
+        assertEquals(
+            11_000L,
+            ReminderClaimPolicy.deferUntilLeaseExpires(5_000L, 1L, 10_000L, 300_000L)
+        )
+    }
 }
