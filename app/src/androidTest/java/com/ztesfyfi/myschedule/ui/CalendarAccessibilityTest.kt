@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -68,6 +69,7 @@ class CalendarAccessibilityTest {
         composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).performClick()
         composeRule.runOnIdle { assertEquals(LocalDate.of(2026, 12, 1), selectedDate) }
     }
+
     @Test
     fun smallWidthAndLargeFontKeepScrollableLegendAndSelectedDateVisible() {
         val shifts = (1..8).map { index ->
@@ -108,5 +110,4 @@ class CalendarAccessibilityTest {
         composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).assertIsSelected()
         composeRule.onNodeWithText("班次8 3").assertExists()
     }
-
 }
