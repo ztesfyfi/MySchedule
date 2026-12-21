@@ -32,10 +32,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .onStart { migrateLegacyIfNeeded() }
         .map { prefs ->
-            val current = runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
-            runCatching { ScheduleWidgetUpdater.update(context, current) }
-            current
+            runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
         }
+        .distinctUntilChanged()
+        .onEach { current -> runCatching { ScheduleWidgetUpdater.update(context, current) } }
 
     private suspend fun migrateLegacyIfNeeded() {
         dataStore.edit { prefs ->
