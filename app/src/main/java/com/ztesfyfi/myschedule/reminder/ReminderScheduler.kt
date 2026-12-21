@@ -123,6 +123,7 @@ object ReminderScheduler {
             val start = shift.startTime ?: continue
             val end = shift.endTime ?: continue
             if (start == end) continue
+            if (start == end) continue
             if (config.startEnabled) {
                 val eventAt = date.atTime(start)
                 config.startMinutesBefore.forEach { minutes ->
@@ -371,6 +372,11 @@ object ReminderScheduler {
         val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
         val root = runCatching { JSONObject(prefs.getString("notification_ids_v1", "{}").orEmpty()) }
             .getOrDefault(JSONObject())
+        val cutoff = LocalDate.now().minusDays(30)
+        root.keys().asSequence().toList().forEach { oldKey ->
+            val oldDate = runCatching { LocalDate.parse(oldKey.substringBefore("|")) }.getOrNull()
+            if (oldDate == null || oldDate.isBefore(cutoff)) root.remove(oldKey)
+        }
         if (root.has(key)) return root.optInt(key)
         val used = buildSet {
             val keys = root.keys()
