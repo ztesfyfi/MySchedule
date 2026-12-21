@@ -33,6 +33,11 @@ class ScheduleCodecTest {
         val decoded = ScheduleRepository.decode(JSONObject(ScheduleRepository.encode(original)))
         assertEquals(mapOf("2026-12-13" to "a"), decoded.overrides)
     }
+    @Test fun `stale cycle references are removed on load`() {
+        val payload = """{"shifts":[{"id":"a","name":"早班"}],"cycle":["deleted","a"],"anchor":"2026-12-11","durationDays":10}"""
+        assertEquals(listOf("a"), ScheduleCodec.decode(payload).cycle)
+    }
+
     @Test fun `version one backups remain import compatible`() {
         val original = ScheduleData(
             shifts = listOf(Shift("a", "早班", "07:00", "15:00")),
