@@ -204,12 +204,12 @@ private fun NumberWheelPicker(
                 displayedValues = range.map { String.format(Locale.ROOT, "%02d", it) }.toTypedArray()
                 descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
                 contentDescription = description
-                setOnValueChangedListener { _, _, newValue -> onValueChange(newValue) }
             }
         },
         update = { picker ->
             val safeValue = value.coerceIn(range)
             if (picker.value != safeValue) picker.value = safeValue
+            picker.setOnValueChangedListener { _, _, newValue -> onValueChange(newValue) }
         }
     )
 }
