@@ -48,6 +48,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object ReminderTiming {
+    fun isValidRequest(eventType: String, minutesBefore: Int): Boolean =
+        eventType in setOf("start", "end") && minutesBefore in 0..1440
+
     fun triggerAt(eventAt: LocalDateTime, minutesBefore: Int, now: LocalDateTime): LocalDateTime? {
         if (!eventAt.isAfter(now)) return null
         val scheduled = eventAt.minusMinutes(minutesBefore.coerceIn(0, 1440).toLong())
@@ -333,6 +336,7 @@ object ReminderScheduler {
     internal suspend fun showReminder(
         context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
     ): Boolean {
+        if (!ReminderTiming.isValidRequest(eventType, minutesBefore)) return false
         val settings = readReminderSettings(context)
         val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return false
         val schedule = readSchedule(context) ?: return false
