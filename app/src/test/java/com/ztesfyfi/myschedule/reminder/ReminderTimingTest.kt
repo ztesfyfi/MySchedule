@@ -4,6 +4,7 @@ import com.ztesfyfi.myschedule.data.ShiftReminderConfig
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -48,6 +49,22 @@ class ReminderTimingTest {
     fun clampsLeadTimeToOneDay() {
         val start = LocalDateTime.of(2026, 12, 19, 9, 0)
         assertEquals(now.plusHours(1), ReminderTiming.triggerAt(start, 5000, now))
+    }
+
+    @Test
+    fun fallbackDelayUsesElapsedTimeAcrossSpringDstGap() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val now = LocalDateTime.of(2027, 3, 14, 1, 30)
+        val target = LocalDateTime.of(2027, 3, 14, 3, 30)
+        assertEquals(60 * 60 * 1000L, ReminderTiming.fallbackDelayMillis(now, target, zone))
+    }
+
+    @Test
+    fun fallbackDelayUsesElapsedTimeAcrossAutumnDstOverlap() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val now = LocalDateTime.of(2027, 11, 7, 1, 30)
+        val target = LocalDateTime.of(2027, 11, 7, 2, 30)
+        assertEquals(2 * 60 * 60 * 1000L, ReminderTiming.fallbackDelayMillis(now, target, zone))
     }
 
     @Test
