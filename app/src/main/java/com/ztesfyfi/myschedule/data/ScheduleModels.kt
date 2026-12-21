@@ -29,8 +29,9 @@ data class Shift(
             require(start.isNotBlank() && end.isNotBlank()) { "班次开始和结束时间必须同时填写" }
             val from = requireNotNull(startTime)
             val to = requireNotNull(endTime)
+            require(from != to) { "班次开始和结束时间不能相同" }
             val minutes = Duration.between(from, to).toMinutes()
-            return (if (minutes <= 0) minutes + 24 * 60 else minutes).toInt()
+            return (if (minutes < 0) minutes + 24 * 60 else minutes).toInt()
         }
 
     private fun parseOptionalTime(value: String): LocalTime? =
@@ -75,8 +76,11 @@ object ScheduleCalculator {
         return data.cycle[index]
     }
 
-    fun shiftFor(data: ScheduleData, date: LocalDate): String =
-        data.overrides[date.toString()] ?: baseShiftId(data, date)
+    fun shiftFor(data: ScheduleData, date: LocalDate): String {
+        val offset = java.time.temporal.ChronoUnit.DAYS.between(data.anchor, date)
+        if (offset < 0 || offset >= data.durationDays) return UNASSIGNED_SHIFT_ID
+        return data.overrides[date.toString()] ?: baseShiftId(data, date)
+    }
 }
 
 private fun defaultShifts(): List<Shift> = listOf(
