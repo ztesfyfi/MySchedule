@@ -128,6 +128,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     }
 
     suspend fun setOverride(date: LocalDate, shiftId: String?): ScheduleData = transform { current ->
+        if (shiftId != null) {
+            val offset = java.time.temporal.ChronoUnit.DAYS.between(current.anchor, date)
+            if (offset < 0 || offset >= current.durationDays) error("排班范围外不能设置单日调整")
+        }
         val key = date.toString()
         val next = if (shiftId == null) current.overrides - key else current.overrides + (key to shiftId)
         if (shiftId != null && current.shiftById(shiftId) == null) error("无效班次")
