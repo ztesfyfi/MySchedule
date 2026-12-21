@@ -49,7 +49,6 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             val oldNames = legacy.getString("shifts", "休息,早班,中班,夜班,出夜")
                 .orEmpty().split(",").map(String::trim).filter(String::isNotEmpty).distinct()
             val names = oldNames.ifEmpty { listOf("休息") }
-            val ids = names.associate { it to stableId(it) }
             val oldColors = runCatching {
                 legacy.getString("shiftColors", "{}")!!.let(::JSONObject).let { obj ->
                     obj.keys().asSequence().associateWith { obj.getLong(it) }
