@@ -64,7 +64,7 @@ object ScheduleCodec {
         }
         return ScheduleData(
             shifts = shifts,
-            cycle = decoded.cycle,
+            cycle = decoded.cycle.filter { id -> shifts.any { it.id == id } },
             anchor = runCatching { LocalDate.parse(decoded.anchor) }.getOrDefault(LocalDate.now()),
             durationDays = decoded.durationDays,
             overrides = overrides
@@ -87,7 +87,7 @@ object ScheduleCodec {
         val overrides = overrideObj.keys().asSequence().associateWith { overrideObj.getString(it) }
         return ScheduleData(
             shifts = shifts,
-            cycle = cycle,
+            cycle = cycle.filter { id -> shifts.any { it.id == id } },
             anchor = runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now()),
             durationDays = root.optInt("durationDays", 365),
             overrides = overrides.filterValues { id -> shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID }
