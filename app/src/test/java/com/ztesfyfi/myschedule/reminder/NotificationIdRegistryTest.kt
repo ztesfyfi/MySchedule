@@ -50,4 +50,21 @@ class NotificationIdRegistryTest {
         assertEquals(2, updated[key])
         assertTrue(updated.containsKey(key))
     }
+
+    @Test
+    fun pruneKeepsOnlyOneEntryWhenPersistedIdsCollide() {
+        val entries = linkedMapOf(
+            "2026-12-01|first|start|10" to 4,
+            "2026-12-01|second|start|10" to 4,
+            "2026-12-02|third|end|0" to 5
+        )
+
+        assertEquals(
+            mapOf(
+                "2026-12-01|first|start|10" to 4,
+                "2026-12-02|third|end|0" to 5
+            ),
+            NotificationIdRegistry.prune(entries, cutoff)
+        )
+    }
 }
