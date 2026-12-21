@@ -71,4 +71,17 @@ class ReminderTimingTest {
         val config = ShiftReminderConfig(startEnabled = true, startMinutesBefore = listOf(30, -1, 0, 30, 1500, 90)).normalized()
         assertEquals(listOf(90, 30, 0), config.startMinutesBefore)
     }
+
+    @Test
+    fun reminderClaimPolicyBlocksFiredAndCurrentlyClaimedReminders() {
+        assertEquals(false, ReminderClaimPolicy.canClaim(true, null, 10_000L, 300_000L))
+        assertEquals(false, ReminderClaimPolicy.canClaim(false, 9_000L, 10_000L, 300_000L))
+    }
+
+    @Test
+    fun reminderClaimPolicyAllowsExpiredOrMissingClaims() {
+        assertEquals(true, ReminderClaimPolicy.canClaim(false, null, 10_000L, 300_000L))
+        assertEquals(true, ReminderClaimPolicy.canClaim(false, 1L, 300_001L, 300_000L))
+        assertEquals(true, ReminderClaimPolicy.canClaim(false, 20_000L, 10_000L, 300_000L))
+    }
 }
