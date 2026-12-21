@@ -62,7 +62,11 @@ data class ScheduleData(
             require(runCatching { shift.durationMinutes }.isSuccess) { "班次时间格式无效" }
         }
         require(cycle.all { id -> shifts.any { it.id == id } }) { "循环班表包含已删除班次" }
-        require(overrides.all { (date, id) -> runCatching { LocalDate.parse(date) }.isSuccess && shiftById(id) != null }) { "单日调整包含无效日期或班次" }
+        require(overrides.all { (date, id) ->
+            val parsed = runCatching { LocalDate.parse(date) }.getOrNull()
+            val offset = parsed?.let { java.time.temporal.ChronoUnit.DAYS.between(anchor, it) }
+            parsed != null && offset != null && offset >= 0 && offset < durationDays && shiftById(id) != null
+        }) { "单日调整包含范围外日期或无效班次" }
         require(durationDays in 1..3650) { "排班持续天数应在 1–3650 天之间" }
     }
 }
