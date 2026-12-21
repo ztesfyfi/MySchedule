@@ -1,6 +1,6 @@
 package com.ztesfyfi.myschedule.ui
 
-import android.app.TimePickerDialog
+import android.widget.NumberPicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -25,57 +27,43 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.time.LocalTime
-import java.time.Duration
-import java.util.Locale
-import androidx.compose.material3.Icon
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import com.ztesfyfi.myschedule.data.Shift
+import java.time.Duration
+import java.time.LocalTime
+import java.util.Locale
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Shift) -> Unit) {
-    val context = LocalContext.current
     var name by rememberSaveable(shift?.id) { mutableStateOf(shift?.name.orEmpty()) }
     var start by rememberSaveable(shift?.id) { mutableStateOf(shift?.start.orEmpty()) }
     var end by rememberSaveable(shift?.id) { mutableStateOf(shift?.end.orEmpty()) }
     var color by rememberSaveable(shift?.id) { mutableLongStateOf(shift?.color ?: palette.first()) }
     var error by rememberSaveable(shift?.id) { mutableStateOf("") }
-
-    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-
-    fun chooseTime(initial: String, onPicked: (String) -> Unit) {
-        val parsed = runCatching { LocalTime.parse(initial) }.getOrDefault(LocalTime.of(7, 0))
-        val dialogTheme = if (isDarkTheme) {
-            android.R.style.Theme_Material_Dialog_Alert
-        } else {
-            android.R.style.Theme_Material_Light_Dialog_Alert
-        }
-        TimePickerDialog(
-            context,
-            dialogTheme,
-            { _, hour, minute -> onPicked(String.format(Locale.ROOT, "%02d:%02d", hour, minute)) },
-            parsed.hour,
-            parsed.minute,
-            true
-        ).show()
-    }
+    var editingTime by rememberSaveable(shift?.id) { mutableStateOf("start") }
 
     val parsedStart = runCatching { LocalTime.parse(start) }.getOrNull()
     val parsedEnd = runCatching { LocalTime.parse(end) }.getOrNull()
+    val selectedTime = if (editingTime == "start") parsedStart else parsedEnd
+    val pickerTime = selectedTime ?: LocalTime.of(7, 0)
     val duration = if (parsedStart != null && parsedEnd != null) {
         val raw = Duration.between(parsedStart, parsedEnd).toMinutes()
         if (raw <= 0) raw + 1440 else raw
     } else null
+
+    fun updateTime(hour: Int, minute: Int) {
+        val value = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+        if (editingTime == "start") start = value else end = value
+        error = ""
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -97,19 +85,45 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                         value = start,
                         onValueChange = {},
                         readOnly = true,
-                        modifier = Modifier.weight(1f).clickable { chooseTime(start) { start = it; error = "" } },
+                        modifier = Modifier.weight(1f).clickable { editingTime = "start" },
                         label = { Text("开始时间") },
-                        placeholder = { Text("不设置") },
+                        placeholder = { Text("点击选择") },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = end,
                         onValueChange = {},
                         readOnly = true,
-                        modifier = Modifier.weight(1f).clickable { chooseTime(end) { end = it; error = "" } },
+                        modifier = Modifier.weight(1f).clickable { editingTime = "end" },
                         label = { Text("结束时间") },
-                        placeholder = { Text("不设置") },
+                        placeholder = { Text("点击选择") },
                         singleLine = true
+                    )
+                }
+                Text(
+                    if (editingTime == "start") "滑动选择开始时间" else "滑动选择结束时间",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    Modifier.fillMaxWidth().height(148.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NumberWheelPicker(
+                        value = pickerTime.hour,
+                        range = 0..23,
+                        description = "小时",
+                        modifier = Modifier.weight(1f),
+                        onValueChange = { updateTime(it, pickerTime.minute) }
+                    )
+                    Text(":", style = MaterialTheme.typography.headlineMedium)
+                    NumberWheelPicker(
+                        value = pickerTime.minute,
+                        range = 0..59,
+                        description = "分钟",
+                        modifier = Modifier.weight(1f),
+                        onValueChange = { updateTime(pickerTime.hour, it) }
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -143,7 +157,7 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                                     .clickable { color = candidate }
                             ) {
                                 if (color == candidate) {
-                                    Icon(
+                                    androidx.compose.material3.Icon(
                                         Icons.Default.Close,
                                         contentDescription = "已选颜色",
                                         modifier = Modifier.align(Alignment.Center).size(15.dp),
@@ -169,5 +183,33 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
             }) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun NumberWheelPicker(
+    value: Int,
+    range: IntRange,
+    description: String,
+    modifier: Modifier = Modifier,
+    onValueChange: (Int) -> Unit
+) {
+    AndroidView(
+        modifier = modifier.height(148.dp),
+        factory = { context ->
+            NumberPicker(context).apply {
+                minValue = range.first
+                maxValue = range.last
+                wrapSelectorWheel = true
+                displayedValues = range.map { String.format(Locale.ROOT, "%02d", it) }.toTypedArray()
+                descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+                contentDescription = description
+                setOnValueChangedListener { _, _, newValue -> onValueChange(newValue) }
+            }
+        },
+        update = { picker ->
+            val safeValue = value.coerceIn(range)
+            if (picker.value != safeValue) picker.value = safeValue
+        }
     )
 }
