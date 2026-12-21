@@ -34,7 +34,7 @@ jobs:
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon
 
   release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-apk]'))
     needs: verify
     runs-on: ubuntu-latest
     steps:
