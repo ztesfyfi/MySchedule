@@ -123,7 +123,6 @@ object ReminderScheduler {
             val start = shift.startTime ?: continue
             val end = shift.endTime ?: continue
             if (start == end) continue
-            if (start == end) continue
             if (config.startEnabled) {
                 val eventAt = date.atTime(start)
                 config.startMinutesBefore.forEach { minutes ->
