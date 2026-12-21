@@ -413,8 +413,8 @@ object ReminderScheduler {
     }
 
     internal suspend fun scheduleAfterWorker(context: Context) {
-        if (canUseExactAlarms(context)) scheduleExactAlarms(context)
-        else enqueueFallback(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        // Re-evaluate permissions and cancel stale work/alarms before scheduling the next item.
+        scheduleNext(context)
     }
 
     private const val ACTION_FIRE = "com.ztesfyfi.myschedule.action.FIRE_SHIFT_REMINDER"
