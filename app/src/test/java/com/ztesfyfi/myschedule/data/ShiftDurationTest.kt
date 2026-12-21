@@ -12,8 +12,9 @@ class ShiftDurationTest {
         assertEquals(540, Shift("n", "夜班", "22:00", "07:00").durationMinutes)
     }
 
-    @Test fun equalStartAndEndMeansTwentyFourHours() {
-        assertEquals(1440, Shift("x", "全天", "08:00", "08:00").durationMinutes)
+    @Test(expected = IllegalArgumentException::class)
+    fun equalStartAndEndIsRejected() {
+        Shift("x", "全天", "08:00", "08:00").durationMinutes
     }
 
     @Test fun parsedTimesUseNullableLocalTimeAndKeepExternalStrings() {
