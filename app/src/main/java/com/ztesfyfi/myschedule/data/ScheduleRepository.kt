@@ -69,7 +69,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
                 legacy.getString("overrides", "{}")!!.let(::JSONObject).let { obj ->
                     obj.keys().asSequence().mapNotNull { date ->
                         val name = obj.getString(date)
-                        ids[name]?.let { date to it }
+                        legacyShiftIdForName(names, name)?.let { date to it }
                     }.toMap()
                 }
             }.getOrDefault(emptyMap())
@@ -171,5 +171,8 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             if (schema == CURRENT_SCHEMA && payload != null) ScheduleCodec.decode(payload) else ScheduleData()
     }
 }
+
+internal fun legacyShiftIdForName(names: List<String>, name: String): String? =
+    names.firstOrNull { it == name }?.let(ScheduleCodec::stableId)
 
 private fun ScheduleData.validateAndGet(): ScheduleData = also { it.validate() }
