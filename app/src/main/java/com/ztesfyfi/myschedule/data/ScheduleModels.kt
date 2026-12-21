@@ -22,7 +22,7 @@ data class Shift(
     val endTime: LocalTime?
         get() = parseOptionalTime(end)
 
-    /** Shift length in minutes; an end time not later than the start is treated as next day. */
+    /** Shift length in minutes; an end time earlier than the start is treated as next day. */
     val durationMinutes: Int?
         get() {
             if (start.isBlank() && end.isBlank()) return null
