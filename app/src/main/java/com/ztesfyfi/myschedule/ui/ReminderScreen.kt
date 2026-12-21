@@ -130,7 +130,7 @@ internal fun ReminderScreen(
                             }
                         }
                     }
-                    TextButton(onClick = {
+                    TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                         editorShiftId = shift.id; editorIsStart = true; editorIndex = -1; minutesText = ""
                     }) { Text("＋ 添加上班提醒时间") }
 
@@ -154,7 +154,7 @@ internal fun ReminderScreen(
                             }
                         }
                     }
-                    TextButton(onClick = {
+                    TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                         editorShiftId = shift.id; editorIsStart = false; editorIndex = -1; minutesText = ""
                     }) { Text("＋ 添加下班提醒时间") }
 
