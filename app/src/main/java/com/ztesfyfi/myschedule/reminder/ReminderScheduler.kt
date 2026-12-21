@@ -299,9 +299,10 @@ object ReminderScheduler {
             val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
             claims.keys().asSequence().toList().forEach { oldKey ->
                 val timestamp = claims.optLong(oldKey, 0L)
-                if (timestamp <= 0L || now - timestamp >= CLAIM_LEASE_MILLIS) claims.remove(oldKey)
+                if (ReminderClaimPolicy.canClaim(false, timestamp, now, CLAIM_LEASE_MILLIS)) claims.remove(oldKey)
             }
-            if (key !in fired && !claims.has(key)) {
+            val existingClaim = if (claims.has(key)) claims.optLong(key, 0L) else null
+            if (ReminderClaimPolicy.canClaim(key in fired, existingClaim, now, CLAIM_LEASE_MILLIS)) {
                 claims.put(key, now)
                 claimed = true
             }
