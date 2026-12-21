@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 object ScheduleStatistics {
+    /** Work minutes are attributed to the roster start date; overnight shifts are not split. */
     fun monthlyWorkMinutes(data: ScheduleData, month: YearMonth): Int =
         (1..month.lengthOfMonth()).sumOf { day ->
             val id = ScheduleCalculator.shiftFor(data, month.atDay(day))
@@ -11,7 +12,7 @@ object ScheduleStatistics {
         }
 
     fun monthlyCsv(data: ScheduleData, month: YearMonth): String = buildString {
-        append("日期,班次,开始时间,结束时间,时长(分钟)\r\n")
+        append("日期,班次,开始时间,结束时间,时长(分钟，归属排班起始日)\r\n")
         for (day in 1..month.lengthOfMonth()) {
             val date = month.atDay(day)
             val shift = data.shiftById(ScheduleCalculator.shiftFor(data, date))
