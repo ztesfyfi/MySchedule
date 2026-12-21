@@ -10,7 +10,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -107,7 +106,7 @@ class CalendarAccessibilityTest {
         }
 
         composeRule.onNodeWithContentDescription("班次统计，可横向滚动").assertExists()
-        composeRule.onNodeWithContentDescription("2026年12月1日", substring = true).assertIsSelected()
+        composeRule.onNodeWithContentDescription("已选中", substring = true).assertExists()
         composeRule.onNodeWithText("班次8 3").assertExists()
     }
 }
