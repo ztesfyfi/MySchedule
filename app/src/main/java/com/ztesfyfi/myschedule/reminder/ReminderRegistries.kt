@@ -37,4 +37,16 @@ internal object ReminderClaimPolicy {
         // A clock rollback must not leave a claim locked indefinitely.
         return nowMillis < claimedAtMillis || nowMillis - claimedAtMillis >= leaseMillis
     }
+
+    fun deferUntilLeaseExpires(
+        plannedAtMillis: Long,
+        claimedAtMillis: Long?,
+        nowMillis: Long,
+        leaseMillis: Long
+    ): Long {
+        if (claimedAtMillis == null || claimedAtMillis <= 0L) return plannedAtMillis
+        val expiresAt = if (claimedAtMillis > Long.MAX_VALUE - leaseMillis) Long.MAX_VALUE
+            else claimedAtMillis + leaseMillis
+        return maxOf(plannedAtMillis, nowMillis + 1_000L, expiresAt)
+    }
 }
