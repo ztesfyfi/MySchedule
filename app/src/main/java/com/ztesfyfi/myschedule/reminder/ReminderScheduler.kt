@@ -148,6 +148,8 @@ object ReminderScheduler {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
             } catch (_: SecurityException) {
                 // Permission can be revoked between the permission check and scheduling.
+                plans.forEach { scheduled -> cancelAlarm(context, scheduled.key) }
+                cancelExactAlarms(context)
                 enqueueFallback(context, ExistingWorkPolicy.REPLACE)
                 return
             }
@@ -322,9 +324,9 @@ object ReminderScheduler {
     ): Boolean {
         val settings = readReminderSettings(context)
         val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return false
-        val schedule = readSchedule(context) ?: return
+        val schedule = readSchedule(context) ?: return false
         if (ScheduleCalculator.shiftFor(schedule, date) != shiftId) return false
-        val shift = schedule.shiftById(shiftId) ?: return
+        val shift = schedule.shiftById(shiftId) ?: return false
         val config = settings.forShift(shiftId)
         val enabled = if (eventType == "start") {
             config.startEnabled && minutesBefore in config.startMinutesBefore
@@ -332,9 +334,9 @@ object ReminderScheduler {
             config.endEnabled && minutesBefore in config.endMinutesBefore
         }
         if (!enabled) return false
-        val start = shift.startTime ?: return
+        val start = shift.startTime ?: return false
         val eventAt = if (eventType == "start") date.atTime(start)
-            else ReminderEventTime.endAt(date, start, shift.endTime ?: return)
+            else ReminderEventTime.endAt(date, start, shift.endTime ?: return false)
         val label = if (eventType == "start") "上班" else "下班"
         val lead = if (minutesBefore == 0) "到达${label}时间" else "${label}前 $minutesBefore 分钟"
         val channelId = "shift_reminders_${shiftId}_${if (config.soundEnabled) 1 else 0}_${if (config.vibrationEnabled) 1 else 0}"
