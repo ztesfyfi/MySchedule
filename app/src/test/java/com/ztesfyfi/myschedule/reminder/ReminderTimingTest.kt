@@ -112,4 +112,12 @@ class ReminderTimingTest {
             ReminderClaimPolicy.deferUntilLeaseExpires(5_000L, 10_000L, 10_000L, 300_000L)
         )
     }
+
+    @Test
+    fun clockRollbackDoesNotDeferReminderForFutureDatedClaim() {
+        assertEquals(
+            20_000L,
+            ReminderClaimPolicy.deferUntilLeaseExpires(20_000L, 20_000L, 10_000L, 300_000L)
+        )
+    }
 }
