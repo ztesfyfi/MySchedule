@@ -72,6 +72,8 @@ object ReminderScheduler {
     private const val SCHEDULED_KEYS = "scheduled_keys_v1"
     private const val HORIZON_DAYS = 30L
     private val FIRED_KEY = stringPreferencesKey("fired_reminders_v2")
+    private val CLAIMED_KEY = stringPreferencesKey("claimed_reminders_v1")
+    private const val CLAIM_LEASE_MILLIS = 5 * 60 * 1000L
 
     private data class ReminderPlan(
         val date: LocalDate,
@@ -279,10 +281,40 @@ object ReminderScheduler {
         }
     }
 
+    private fun reminderKey(dateText: String, shiftId: String, eventType: String, minutes: Int): String =
+        "$dateText|$shiftId|$eventType|$minutes"
+
+    internal suspend fun claimReminder(
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
+    ): Boolean {
+        val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
+        val now = System.currentTimeMillis()
+        val cutoff = LocalDate.now().minusDays(2)
+        var claimed = false
+        context.reminderDataStore.edit { values ->
+            val fired = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { old ->
+                val date = runCatching { LocalDate.parse(old.substringBefore("|")) }.getOrNull()
+                date != null && !date.isBefore(cutoff)
+            }
+            val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            claims.keys().asSequence().toList().forEach { oldKey ->
+                val timestamp = claims.optLong(oldKey, 0L)
+                if (timestamp <= 0L || now - timestamp >= CLAIM_LEASE_MILLIS) claims.remove(oldKey)
+            }
+            if (key !in fired && !claims.has(key)) {
+                claims.put(key, now)
+                claimed = true
+            }
+            values[FIRED_KEY] = JSONArray(fired.sorted()).toString()
+            values[CLAIMED_KEY] = claims.toString()
+        }
+        return claimed
+    }
+
     internal suspend fun markReminderFired(
         context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
     ) {
-        val key = "$dateText|$shiftId|$eventType|$minutesBefore"
+        val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
         val cutoff = LocalDate.now().minusDays(2)
         context.reminderDataStore.edit { values ->
             val kept = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { old ->
@@ -291,6 +323,34 @@ object ReminderScheduler {
             }
             kept.add(key)
             values[FIRED_KEY] = JSONArray(kept.sorted()).toString()
+            val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            claims.remove(key)
+            values[CLAIMED_KEY] = claims.toString()
+        }
+    }
+
+    internal suspend fun releaseReminderClaim(
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
+    ) {
+        val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
+        context.reminderDataStore.edit { values ->
+            val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            claims.remove(key)
+            values[CLAIMED_KEY] = claims.toString()
+        }
+    }
+
+    internal suspend fun deliverReminder(
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
+    ): Boolean {
+        if (!claimReminder(context, dateText, shiftId, eventType, minutesBefore)) return false
+        var delivered = false
+        try {
+            delivered = showReminder(context, dateText, shiftId, eventType, minutesBefore)
+            if (delivered) markReminderFired(context, dateText, shiftId, eventType, minutesBefore)
+            return delivered
+        } finally {
+            if (!delivered) releaseReminderClaim(context, dateText, shiftId, eventType, minutesBefore)
         }
     }
 
@@ -376,21 +436,19 @@ object ReminderScheduler {
         val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
         val root = runCatching { JSONObject(prefs.getString("notification_ids_v1", "{}").orEmpty()) }
             .getOrDefault(JSONObject())
-        val cutoff = LocalDate.now().minusDays(30)
-        root.keys().asSequence().toList().forEach { oldKey ->
-            val oldDate = runCatching { LocalDate.parse(oldKey.substringBefore("|")) }.getOrNull()
-            if (oldDate == null || oldDate.isBefore(cutoff)) root.remove(oldKey)
-        }
-        if (root.has(key)) return root.optInt(key)
-        val used = buildSet {
+        val entries = buildMap {
             val keys = root.keys()
-            while (keys.hasNext()) add(root.optInt(keys.next()))
+            while (keys.hasNext()) {
+                val oldKey = keys.next()
+                put(oldKey, root.optInt(oldKey, 0))
+            }
         }
-        var candidate = 1
-        while (candidate in used || candidate == 0) candidate++
-        root.put(key, candidate)
-        prefs.edit().putString("notification_ids_v1", root.toString()).apply()
-        return candidate
+        val allocation = NotificationIdRegistry.allocate(entries, key, LocalDate.now().minusDays(30))
+        val cleaned = JSONObject()
+        allocation.first.toSortedMap().forEach { (entryKey, id) -> cleaned.put(entryKey, id) }
+        // Persist pruning even when the requested key already had an ID.
+        prefs.edit().putString("notification_ids_v1", cleaned.toString()).apply()
+        return allocation.second
     }
 
     private fun createChannel(context: Context, id: String, soundEnabled: Boolean, vibrationEnabled: Boolean) {
@@ -434,9 +492,7 @@ class ShiftReminderReceiver : BroadcastReceiver() {
                 val shiftId = intent.getStringExtra("shift_id") ?: return@launch
                 val eventType = intent.getStringExtra("event_type") ?: return@launch
                 val minutes = intent.getIntExtra("minutes_before", -1)
-                if (ReminderScheduler.showReminder(context, date, shiftId, eventType, minutes)) {
-                    ReminderScheduler.markReminderFired(context, date, shiftId, eventType, minutes)
-                }
+                ReminderScheduler.deliverReminder(context, date, shiftId, eventType, minutes)
                 ReminderScheduler.scheduleNext(context)
             } finally {
                 pending.finish()
@@ -473,9 +529,7 @@ class ShiftReminderWorker(context: Context, params: WorkerParameters) : Coroutin
         val shiftId = inputData.getString("shift_id") ?: return Result.failure()
         val eventType = inputData.getString("event_type") ?: return Result.failure()
         val minutes = inputData.getInt("minutes_before", -1)
-        if (ReminderScheduler.showReminder(applicationContext, date, shiftId, eventType, minutes)) {
-            ReminderScheduler.markReminderFired(applicationContext, date, shiftId, eventType, minutes)
-        }
+        ReminderScheduler.deliverReminder(applicationContext, date, shiftId, eventType, minutes)
         ReminderScheduler.scheduleAfterWorker(applicationContext)
         Result.success()
     } catch (_: Exception) {
