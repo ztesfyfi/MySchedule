@@ -3,11 +3,17 @@ package com.ztesfyfi.myschedule.reminder
 import java.time.LocalDate
 
 internal object NotificationIdRegistry {
-    fun prune(entries: Map<String, Int>, cutoff: LocalDate): Map<String, Int> =
-        entries.filter { (key, id) ->
-            val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
-            date != null && !date.isBefore(cutoff) && id > 0
+    fun prune(entries: Map<String, Int>, cutoff: LocalDate): Map<String, Int> {
+        val usedIds = mutableSetOf<Int>()
+        return buildMap {
+            entries.toSortedMap().forEach { (key, id) ->
+                val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
+                if (date != null && !date.isBefore(cutoff) && id > 0 && usedIds.add(id)) {
+                    put(key, id)
+                }
+            }
         }
+    }
 
     fun allocate(
         entries: Map<String, Int>,
