@@ -106,10 +106,10 @@ class ReminderTimingTest {
     }
 
     @Test
-    fun activeClaimRetryNeverSchedulesInThePast() {
+    fun activeClaimRetryWaitsUntilLeaseExpiresEvenWhenOriginalTriggerPassed() {
         assertEquals(
-            11_000L,
-            ReminderClaimPolicy.deferUntilLeaseExpires(5_000L, 1L, 10_000L, 300_000L)
+            310_000L,
+            ReminderClaimPolicy.deferUntilLeaseExpires(5_000L, 10_000L, 10_000L, 300_000L)
         )
     }
 }
