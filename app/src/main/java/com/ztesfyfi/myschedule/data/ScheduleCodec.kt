@@ -52,6 +52,23 @@ object ScheduleCodec {
 
     fun decode(root: JSONObject): ScheduleData = decode(root.toString())
 
+    private fun validOverrides(
+        values: Map<String, String>,
+        shifts: List<Shift>,
+        anchor: LocalDate,
+        durationDays: Int
+    ): Map<String, String> {
+        if (durationDays !in 1..3650) return emptyMap()
+        val validIds = shifts.mapTo(mutableSetOf()) { it.id }.apply { add(UNASSIGNED_SHIFT_ID) }
+        return values.filter { (dateText, shiftId) ->
+            val date = runCatching { LocalDate.parse(dateText) }.getOrNull()
+            date != null &&
+                !date.isBefore(anchor) &&
+                java.time.temporal.ChronoUnit.DAYS.between(anchor, date) < durationDays &&
+                shiftId in validIds
+        }
+    }
+
     fun decode(payload: String): ScheduleData {
         val decoded = runCatching { json.decodeFromString<SchedulePayload>(payload) }
             .getOrElse { error ->
@@ -59,15 +76,14 @@ object ScheduleCodec {
                 return decodeLegacy(JSONObject(payload))
             }
         val shifts = decoded.shifts.map { Shift(it.id, it.name, it.start, it.end, it.color) }
-        val overrides = decoded.overrides.filterValues { id ->
-            shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID
-        }
+        val anchorDate = runCatching { LocalDate.parse(decoded.anchor) }.getOrDefault(LocalDate.now())
+        val duration = decoded.durationDays.coerceIn(1, 3650)
         return ScheduleData(
             shifts = shifts,
             cycle = decoded.cycle.filter { id -> shifts.any { it.id == id } },
-            anchor = runCatching { LocalDate.parse(decoded.anchor) }.getOrDefault(LocalDate.now()),
-            durationDays = decoded.durationDays,
-            overrides = overrides
+            anchor = anchorDate,
+            durationDays = duration,
+            overrides = validOverrides(decoded.overrides, shifts, anchorDate, duration)
         )
     }
 
@@ -85,12 +101,14 @@ object ScheduleCodec {
         val cycle = (0 until cycleJson.length()).map { cycleJson.getString(it) }
         val overrideObj = root.optJSONObject("overrides") ?: JSONObject()
         val overrides = overrideObj.keys().asSequence().associateWith { overrideObj.getString(it) }
+        val anchorDate = runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now())
+        val duration = root.optInt("durationDays", 365).coerceIn(1, 3650)
         return ScheduleData(
             shifts = shifts,
             cycle = cycle.filter { id -> shifts.any { it.id == id } },
-            anchor = runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now()),
-            durationDays = root.optInt("durationDays", 365),
-            overrides = overrides.filterValues { id -> shifts.any { it.id == id } || id == UNASSIGNED_SHIFT_ID }
+            anchor = anchorDate,
+            durationDays = duration,
+            overrides = validOverrides(overrides, shifts, anchorDate, duration)
         )
     }
 }
