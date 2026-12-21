@@ -12,6 +12,15 @@ class ReminderTimingTest {
     private val now = LocalDateTime.of(2026, 12, 18, 8, 0)
 
     @Test
+    fun rejectsUnknownReminderEventTypesAndOutOfRangeLeadTimes() {
+        assertEquals(false, ReminderTiming.isValidRequest("unknown", 30))
+        assertEquals(false, ReminderTiming.isValidRequest("start", -1))
+        assertEquals(false, ReminderTiming.isValidRequest("end", 1441))
+        assertEquals(true, ReminderTiming.isValidRequest("start", 0))
+        assertEquals(true, ReminderTiming.isValidRequest("end", 1440))
+    }
+
+    @Test
     fun schedulesNMinutesBeforeShiftStart() {
         val start = LocalDateTime.of(2026, 12, 18, 9, 30)
         assertEquals(LocalDateTime.of(2026, 12, 18, 9, 0), ReminderTiming.triggerAt(start, 30, now))
