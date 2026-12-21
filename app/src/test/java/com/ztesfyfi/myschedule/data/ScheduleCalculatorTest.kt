@@ -40,6 +40,19 @@ class ScheduleCalculatorTest {
         data.copy(shifts = listOf(Shift("a", "早,班"))).validate()
     }
 
+    @Test fun `maximum 3650 day schedule remains available through its final day`() {
+        val longSchedule = ScheduleData(
+            shifts = data.shifts,
+            cycle = listOf("a", "b", "r"),
+            anchor = LocalDate.of(2026, 1, 1),
+            durationDays = 3650
+        )
+        longSchedule.validate()
+        assertEquals("a", longSchedule.shiftFor(LocalDate.of(2026, 1, 1)))
+        assertEquals("b", longSchedule.shiftFor(LocalDate.of(2035, 12, 29)))
+        assertEquals(UNASSIGNED_SHIFT_ID, longSchedule.shiftFor(LocalDate.of(2035, 12, 30)))
+    }
+
     @Test fun `validation accepts unassigned override`() {
         val changed = data.copy(overrides = mapOf("2026-12-30" to UNASSIGNED_SHIFT_ID))
         assertTrue(changed.overrides.values.single() == UNASSIGNED_SHIFT_ID)

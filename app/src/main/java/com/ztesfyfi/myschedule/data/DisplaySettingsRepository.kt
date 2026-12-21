@@ -20,7 +20,14 @@ data class DisplaySettings(
     val shiftFontSize: Float = 10f,
     val themeMode: String = THEME_SYSTEM,
     val compactCalendar: Boolean = false
-)
+) {
+    fun normalized(): DisplaySettings = copy(
+        dateFontSize = dateFontSize.takeIf(Float::isFinite)?.coerceIn(12f, 28f) ?: 25f,
+        lunarFontSize = lunarFontSize.takeIf(Float::isFinite)?.coerceIn(8f, 18f) ?: 10f,
+        shiftFontSize = shiftFontSize.takeIf(Float::isFinite)?.coerceIn(8f, 22f) ?: 10f,
+        themeMode = themeMode.takeIf { it in setOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK) } ?: THEME_SYSTEM
+    )
+}
 
 const val THEME_SYSTEM = "system"
 const val THEME_LIGHT = "light"
@@ -43,21 +50,21 @@ class DisplaySettingsRepository @Inject constructor(
             dateFontSize = values[DATE_FONT] ?: 25f,
             lunarFontSize = values[LUNAR_FONT] ?: 10f,
             shiftFontSize = values[SHIFT_FONT] ?: 10f,
-            themeMode = values[THEME_MODE]?.takeIf { it in setOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK) } ?: THEME_SYSTEM,
+            themeMode = values[THEME_MODE] ?: THEME_SYSTEM,
             compactCalendar = values[COMPACT_CALENDAR] ?: false
-        )
+        ).normalized()
     }
 
     suspend fun setDateFontSize(value: Float) = store.edit {
-        it[DATE_FONT] = value.coerceIn(12f, 28f)
+        it[DATE_FONT] = value.takeIf(Float::isFinite)?.coerceIn(12f, 28f) ?: 25f
     }
 
     suspend fun setLunarFontSize(value: Float) = store.edit {
-        it[LUNAR_FONT] = value.coerceIn(8f, 18f)
+        it[LUNAR_FONT] = value.takeIf(Float::isFinite)?.coerceIn(8f, 18f) ?: 10f
     }
 
     suspend fun setShiftFontSize(value: Float) = store.edit {
-        it[SHIFT_FONT] = value.coerceIn(8f, 22f)
+        it[SHIFT_FONT] = value.takeIf(Float::isFinite)?.coerceIn(8f, 22f) ?: 10f
     }
 
     suspend fun setThemeMode(value: String) = store.edit {

@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
 private val Context.lunarDataStore by preferencesDataStore(name = "lunar_cache_v1")
@@ -26,6 +32,28 @@ private val lunarCacheKey = stringPreferencesKey("hko_lunar_api_cache")
 private val lunarSyncKey = stringPreferencesKey("hko_lunar_month_sync")
 
 data class LunarSyncResult(val synchronized: Boolean, val dates: Map<String, String>, val error: String? = null)
+
+/** New cache writes use kotlinx.serialization; old JSONObject strings remain readable. */
+internal object LunarCacheCodec {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encodeDates(values: Map<String, String>): String = json.encodeToString(values)
+    fun encodeSyncDays(values: Map<String, Long>): String = json.encodeToString(values)
+
+    fun decodeDates(payload: String): Map<String, String> =
+        runCatching { json.decodeFromString<Map<String, String>>(payload) }
+            .getOrElse {
+                val obj = JSONObject(payload)
+                obj.keys().asSequence().associateWith { obj.getString(it) }
+            }
+
+    fun decodeSyncDays(payload: String): Map<String, Long> =
+        runCatching { json.decodeFromString<Map<String, Long>>(payload) }
+            .getOrElse {
+                val obj = JSONObject(payload)
+                obj.keys().asSequence().associateWith { obj.getLong(it) }
+            }
+}
 
 object LunarSyncPolicy {
     const val SYNC_INTERVAL_DAYS = 30L
@@ -52,6 +80,11 @@ object LunarSyncPolicy {
 
     fun isFresh(lastSyncEpochDay: Long?, now: LocalDate = LocalDate.now()): Boolean =
         lastSyncEpochDay != null && now.toEpochDay() - lastSyncEpochDay in 0 until SYNC_INTERVAL_DAYS
+
+    fun shouldRetryHttp(statusCode: Int): Boolean = statusCode == 429 || statusCode in 500..599
+
+    fun retryDelayMillis(retryIndex: Int): Long =
+        (500L shl retryIndex.coerceIn(0, 3)).coerceAtMost(4_000L)
 }
 
 class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context) {
@@ -59,20 +92,40 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
     private val dataStore = appContext.lunarDataStore
     private val legacyPrefs = appContext.getSharedPreferences("myschedule", Context.MODE_PRIVATE)
     private val mutex = Mutex()
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .build()
+    private val bundledLunarDates: Map<String, String> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        runCatching {
+            val supported = LunarSyncPolicy.supportedMonths()
+            appContext.assets.open("lunar_months.txt").bufferedReader(Charsets.UTF_8).use {
+                LunarMonthIndexCodec.toDailyLabels(
+                    it.readText(),
+                    rangeStart = supported.start.atDay(1),
+                    rangeEnd = supported.endInclusive.atEndOfMonth()
+                )
+            }
+        }.getOrDefault(emptyMap())
+    }
 
     suspend fun load(): Map<String, String> = withContext(Dispatchers.IO) {
         migrateLegacyCacheIfNeeded()
-        val bundled = runCatching {
-            appContext.assets.open("lunar_dates.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-                .let(::JSONObject).let { obj -> obj.keys().asSequence().associateWith { obj.getString(it) } }
-        }.getOrDefault(emptyMap())
-        (bundled + readCache()).filterKeys { date ->
+        val bundled = loadBundledMonthIndex()
+        (readCache() + bundled).filterKeys { date ->
             runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(date.take(7))) }.getOrDefault(false)
         }
     }
 
     suspend fun fetchMonth(month: YearMonth): LunarSyncResult {
         if (!LunarSyncPolicy.isSupported(month)) return LunarSyncResult(false, emptyMap())
+        val bundledMonth = withContext(Dispatchers.IO) {
+            loadBundledMonthIndex().filterKeys { it.startsWith("$month-") }
+        }
+        if (LunarSyncPolicy.isValidMonth(bundledMonth, month)) {
+            return LunarSyncResult(false, bundledMonth)
+        }
         return mutex.withLock {
             migrateLegacyCacheIfNeeded()
             val today = LocalDate.now()
@@ -99,8 +152,8 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
                         runCatching { LunarSyncPolicy.isSupported(YearMonth.parse(key)) }.getOrDefault(false)
                     } + (month.toString() to today.toEpochDay())
                     dataStore.edit { prefs ->
-                        prefs[lunarCacheKey] = JSONObject(cache).toString()
-                        prefs[lunarSyncKey] = JSONObject(syncDays).toString()
+                        prefs[lunarCacheKey] = LunarCacheCodec.encodeDates(cache)
+                        prefs[lunarSyncKey] = LunarCacheCodec.encodeSyncDays(syncDays)
                     }
                     LunarSyncResult(true, results)
                 }
@@ -108,21 +161,33 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
         }
     }
 
-    private fun fetchDate(date: LocalDate): Pair<String, String>? {
-        val connection = URL("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=$date")
-            .openConnection() as? HttpURLConnection ?: return null
-        return try {
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 5000
-            connection.readTimeout = 7000
-            connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode !in 200..299) return null
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val label = LunarSyncPolicy.normalize(JSONObject(body).optString("LunarDate")) ?: return null
-            date.toString() to label
-        } finally {
-            connection.disconnect()
+    private fun loadBundledMonthIndex(): Map<String, String> = bundledLunarDates
+
+    private suspend fun fetchDate(date: LocalDate): Pair<String, String>? {
+        val request = Request.Builder()
+            .url("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=$date")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        repeat(3) { attempt ->
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val body = response.body?.string() ?: return null
+                        val label = runCatching {
+                            LunarSyncPolicy.normalize(JSONObject(body).optString("LunarDate"))
+                        }.getOrNull() ?: return null
+                        return date.toString() to label
+                    }
+                    if (!LunarSyncPolicy.shouldRetryHttp(response.code)) return null
+                }
+            } catch (_: IOException) {
+                if (attempt == 2) return null
+            }
+            if (attempt < 2) delay(LunarSyncPolicy.retryDelayMillis(attempt))
         }
+        return null
     }
 
     private suspend fun migrateLegacyCacheIfNeeded() {
@@ -137,13 +202,11 @@ class HkoLunarCalendar @Inject constructor(@ApplicationContext context: Context)
     }
 
     private suspend fun readCache(): Map<String, String> = runCatching {
-        val obj = JSONObject(dataStore.data.first()[lunarCacheKey] ?: "{}")
-        obj.keys().asSequence().associateWith { obj.getString(it) }
+        LunarCacheCodec.decodeDates(dataStore.data.first()[lunarCacheKey] ?: "{}")
     }.getOrDefault(emptyMap())
 
     private suspend fun readSyncDays(): Map<String, Long> = runCatching {
-        val obj = JSONObject(dataStore.data.first()[lunarSyncKey] ?: "{}")
-        obj.keys().asSequence().associateWith { obj.getLong(it) }
+        LunarCacheCodec.decodeSyncDays(dataStore.data.first()[lunarSyncKey] ?: "{}")
     }.getOrDefault(emptyMap())
     companion object {
         private const val CACHE_KEY = "hko_lunar_api_cache"

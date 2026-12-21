@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ztesfyfi.myschedule.reminder.ReminderScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -13,36 +14,59 @@ import kotlinx.coroutines.flow.map
 
 internal val Context.reminderDataStore by preferencesDataStore(name = "shift_reminder_v1")
 
+data class ShiftReminderConfig(
+    val startEnabled: Boolean = false,
+    val endEnabled: Boolean = false,
+    val startMinutesBefore: List<Int> = emptyList(),
+    val endMinutesBefore: List<Int> = emptyList(),
+    val soundEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true
+) {
+    fun normalized(): ShiftReminderConfig = copy(
+        startMinutesBefore = startMinutesBefore.filter { it in 0..1440 }.distinct().sortedDescending(),
+        endMinutesBefore = endMinutesBefore.filter { it in 0..1440 }.distinct().sortedDescending()
+    )
+}
+
 data class ReminderSettings(
-    val enabled: Boolean = false,
-    val hour: Int = 20,
-    val minute: Int = 0
-)
+    val byShift: Map<String, ShiftReminderConfig> = emptyMap(),
+    val legacyEnabled: Boolean = false,
+    val legacyMinutesBefore: Int = 30
+) {
+    fun forShift(shiftId: String): ShiftReminderConfig = byShift[shiftId]
+        ?: if (legacyEnabled) ShiftReminderConfig(
+            startEnabled = true,
+            startMinutesBefore = listOf(legacyMinutesBefore.coerceIn(0, 1440))
+        ) else ShiftReminderConfig()
+}
 
 class ReminderRepository @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     val settings: Flow<ReminderSettings> = context.reminderDataStore.data.map { values ->
         ReminderSettings(
-            enabled = values[ENABLED] ?: false,
-            hour = (values[HOUR] ?: 20).coerceIn(0, 23),
-            minute = (values[MINUTE] ?: 0).coerceIn(0, 59)
+            byShift = ReminderConfigCodec.decode(values[SHIFT_CONFIGS]),
+            legacyEnabled = values[LEGACY_ENABLED_KEY] ?: false,
+            legacyMinutesBefore = (values[LEGACY_MINUTES_KEY] ?: 30).coerceIn(0, 1440)
         )
     }
 
-    suspend fun save(settings: ReminderSettings) {
-        val safe = settings.copy(hour = settings.hour.coerceIn(0, 23), minute = settings.minute.coerceIn(0, 59))
-        context.reminderDataStore.edit {
-            it[ENABLED] = safe.enabled
-            it[HOUR] = safe.hour
-            it[MINUTE] = safe.minute
+    suspend fun rescheduleOnStartup() = ReminderScheduler.scheduleNext(context)
+
+    suspend fun save(shiftId: String, config: ShiftReminderConfig) {
+        require(shiftId.isNotBlank()) { "班次 ID 无效" }
+        context.reminderDataStore.edit { values ->
+            val current = ReminderConfigCodec.decode(values[SHIFT_CONFIGS]).toMutableMap()
+            current[shiftId] = config.normalized()
+            values[SHIFT_CONFIGS] = ReminderConfigCodec.encode(current)
         }
-        if (safe.enabled) ReminderScheduler.scheduleNext(context, safe.hour, safe.minute)
-        else ReminderScheduler.cancel(context)
+        ReminderScheduler.scheduleNext(context)
     }
 
     companion object {
-        internal val ENABLED = booleanPreferencesKey("enabled")
+        private val SHIFT_CONFIGS = stringPreferencesKey("shift_configs_v2")
+        internal val LEGACY_ENABLED_KEY = booleanPreferencesKey("enabled")
+        internal val LEGACY_MINUTES_KEY = intPreferencesKey("minutes_before")
         internal val HOUR = intPreferencesKey("hour")
         internal val MINUTE = intPreferencesKey("minute")
     }

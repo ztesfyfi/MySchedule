@@ -1,7 +1,6 @@
 package com.ztesfyfi.myschedule
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -32,6 +31,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.ztesfyfi.myschedule.reminder.ReminderScheduler
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dagger.hilt.android.AndroidEntryPoint
 import com.ztesfyfi.myschedule.data.ScheduleStatistics
@@ -55,6 +56,13 @@ import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch(Dispatchers.IO) {
+            ReminderScheduler.scheduleNext(applicationContext)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -92,12 +100,6 @@ private fun ScheduleApp() {
     val month = runCatching { YearMonth.parse(monthText) }.getOrDefault(YearMonth.now())
     var selectedDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     val selected = LocalDate.ofEpochDay(selectedDay)
-    var showCycle by rememberSaveable { mutableStateOf(false) }
-    var showEdit by rememberSaveable { mutableStateOf(false) }
-    var editingShiftId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showAddShift by rememberSaveable { mutableStateOf(false) }
-    var deletingShiftId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val dateFontSize = state.displaySettings.dateFontSize
     val lunarFontSize = state.displaySettings.lunarFontSize
@@ -117,7 +119,7 @@ private fun ScheduleApp() {
                 runCatching {
                     val text = vm.export(state.data)
                     withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(target)?.use { it.write(text.toByteArray()) } }
-                }.onFailure { Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show() }
+                }.onFailure { vm.reportMessage("导出失败：${it.message}") }.onSuccess { vm.reportMessage("备份导出成功") }
             }
         }
     }
@@ -132,7 +134,7 @@ private fun ScheduleApp() {
                             output.write(csv.toByteArray(Charsets.UTF_8))
                         } ?: error("无法创建 CSV 文件")
                     }
-                }.onFailure { Toast.makeText(context, "CSV 导出失败：${it.message}", Toast.LENGTH_LONG).show() }
+                }.onFailure { vm.reportMessage("CSV 导出失败：${it.message}") }.onSuccess { vm.reportMessage("CSV 导出成功") }
             }
         }
     }
@@ -142,15 +144,15 @@ private fun ScheduleApp() {
             scope.launch {
                 runCatching {
                     val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.bufferedReader()?.use { it.readText() } }
-                    if (text.isNullOrBlank()) error("备份文件为空") else pendingImport = text
-                }.onFailure { Toast.makeText(context, "读取失败：${it.message}", Toast.LENGTH_LONG).show() }
+                    if (text.isNullOrBlank()) error("备份文件为空") else vm.setPendingImport(text)
+                }.onFailure { vm.reportMessage("读取失败：${it.message}") }
             }
         }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { ScheduleTopBar(tab, onCycle = { showCycle = true }, onEdit = { showEdit = true }) },
+        topBar = { ScheduleTopBar(tab, onCycle = { vm.showDialog(ScheduleDialog.CYCLE) }, onEdit = { vm.showDialog(ScheduleDialog.DAY_ADJUST) }) },
         bottomBar = {
             ScheduleNavigationBar(tab) { tab = it }
         }
@@ -160,13 +162,13 @@ private fun ScheduleApp() {
                 Modifier.padding(padding), state.data, month, selected, state.lunarDates, state.syncingLunar,
                 onSelect = { selectedDay = it.toEpochDay(); monthText = YearMonth.from(it).toString() },
                 onMonth = { monthText = it.toString(); selectedDay = it.atDay(1).toEpochDay() },
-                onEdit = { showEdit = true }, onLongPress = { selectedDay = it.toEpochDay(); showEdit = true },
+                onEdit = { vm.showDialog(ScheduleDialog.DAY_ADJUST) }, onLongPress = { selectedDay = it.toEpochDay(); vm.showDialog(ScheduleDialog.DAY_ADJUST) },
                 dateFontSize = dateFontSize, lunarFontSize = lunarFontSize, shiftFontSize = shiftFontSize,
                 compactCalendar = state.displaySettings.compactCalendar
             )
             1 -> ShiftScreen(Modifier.padding(padding), state.data.shifts,
-                onAdd = { showAddShift = true }, onEdit = { editingShiftId = it.id }, onDelete = { deletingShiftId = it.id })
-            2 -> ReminderScreen(Modifier.padding(padding), state.reminderSettings, onSave = vm::saveReminder)
+                onAdd = { vm.showDialog(ScheduleDialog.ADD_SHIFT) }, onEdit = { vm.showDialog(ScheduleDialog.EDIT_SHIFT, it.id) }, onDelete = { vm.showDialog(ScheduleDialog.DELETE_SHIFT, it.id) })
+            2 -> ReminderScreen(Modifier.padding(padding), state.data.shifts, state.reminderSettings, onSave = vm::saveReminder)
             3 -> StatsScreen(Modifier.padding(padding), state.data, month, onMonth = { monthText = it.toString() },
                 onExportCsv = { csvLauncher.launch("MySchedule-${month}.csv") })
             else -> ProfileScreen(
@@ -181,25 +183,34 @@ private fun ScheduleApp() {
         }
     }
 
-    if (showCycle) CycleDialog(state.data, selected, onDismiss = { showCycle = false }, onSave = { cycle, days, anchor ->
-        vm.saveCycle(cycle, days, anchor); showCycle = false
+    if (state.dialog == ScheduleDialog.CYCLE) CycleDialog(state.data, selected, onDismiss = vm::dismissDialog, onSave = { cycle, days, anchor ->
+        vm.saveCycle(cycle, days, anchor); vm.dismissDialog()
     })
-    if (showEdit) DayAdjustDialog(state.data, selected, onDismiss = { showEdit = false }, onSelect = { id ->
-        vm.setOverride(selected, id); showEdit = false
+    if (state.dialog == ScheduleDialog.DAY_ADJUST) DayAdjustDialog(state.data, selected, onDismiss = vm::dismissDialog, onSelect = { id ->
+        vm.setOverride(selected, id); vm.dismissDialog()
     })
-    editingShiftId?.let { id -> ShiftEditorDialog(state.data.shifts.firstOrNull { it.id == id }, onDismiss = { editingShiftId = null },
-        onSave = { shift -> vm.saveShift(shift, id); editingShiftId = null }) }
-    if (showAddShift) ShiftEditorDialog(null, onDismiss = { showAddShift = false }, onSave = { shift ->
-        vm.addShift(shift); showAddShift = false
-    })
-    deletingShiftId?.let { id ->
-        val shift = state.data.shifts.firstOrNull { it.id == id }
-        if (shift != null) DeleteShiftDialog(state.data, shift, onDismiss = { deletingShiftId = null }, onConfirm = { replacement ->
-            vm.deleteShift(id, replacement); deletingShiftId = null
+    if (state.dialog == ScheduleDialog.EDIT_SHIFT) {
+        val id = state.dialogShiftId
+        val shift = id?.let { target -> state.data.shifts.firstOrNull { it.id == target } }
+        if (shift != null) ShiftEditorDialog(shift, onDismiss = vm::dismissDialog, onSave = { edited ->
+            vm.saveShift(edited, shift.id); vm.dismissDialog()
         })
     }
-    pendingImport?.let { json ->
-        ImportConfirmDialog(onDismiss = { pendingImport = null }, onConfirm = { vm.importBackup(json); pendingImport = null })
+    if (state.dialog == ScheduleDialog.ADD_SHIFT) ShiftEditorDialog(null, onDismiss = vm::dismissDialog, onSave = { shift ->
+        vm.addShift(shift); vm.dismissDialog()
+    })
+    if (state.dialog == ScheduleDialog.DELETE_SHIFT) {
+        val id = state.dialogShiftId
+        val shift = id?.let { target -> state.data.shifts.firstOrNull { it.id == target } }
+        if (shift != null) DeleteShiftDialog(state.data, shift, onDismiss = vm::dismissDialog, onConfirm = { replacement ->
+            vm.deleteShift(shift.id, replacement); vm.dismissDialog()
+        })
     }
+    if (state.dialog == ScheduleDialog.IMPORT_CONFIRM) {
+        val json = state.pendingImport
+        if (json != null) ImportConfirmDialog(onDismiss = vm::dismissDialog, onConfirm = {
+            vm.importBackup(json); vm.dismissDialog()
+        })
     }
+}
 }
