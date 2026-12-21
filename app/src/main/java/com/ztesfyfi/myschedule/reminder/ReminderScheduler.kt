@@ -82,6 +82,13 @@ object ReminderScheduler {
 
     suspend fun scheduleNext(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!notificationPermissionGranted) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+            cancelExactAlarms(context)
+            return
+        }
         if (canUseExactAlarms(context)) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             scheduleExactAlarms(context)
@@ -115,6 +122,7 @@ object ReminderScheduler {
             val config = settings.forShift(shiftId)
             val start = shift.startTime ?: continue
             val end = shift.endTime ?: continue
+            if (start == end) continue
             if (start == end) continue
             if (config.startEnabled) {
                 val eventAt = date.atTime(start)
@@ -180,12 +188,15 @@ object ReminderScheduler {
             action = ACTION_FIRE
             data = Uri.parse("myschedule://reminder/${Uri.encode(key)}")
         }
-        val pending = PendingIntent.getBroadcast(
-            context, 0, intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        ) ?: return
-        context.getSystemService(AlarmManager::class.java).cancel(pending)
-        pending.cancel()
+        val manager = context.getSystemService(AlarmManager::class.java)
+        listOf(key.hashCode(), 0).distinct().forEach { requestCode ->
+            val pending = PendingIntent.getBroadcast(
+                context, requestCode, intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            ) ?: return@forEach
+            manager.cancel(pending)
+            pending.cancel()
+        }
     }
 
     private fun cancelExactAlarms(context: Context) {
