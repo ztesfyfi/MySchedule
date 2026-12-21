@@ -57,6 +57,10 @@ internal object ReminderTiming {
         val scheduled = eventAt.minusMinutes(minutesBefore.coerceIn(0, 1440).toLong())
         return if (scheduled.isAfter(now)) scheduled else now.plusSeconds(1)
     }
+
+    fun fallbackDelayMillis(now: LocalDateTime, target: LocalDateTime, zone: ZoneId): Long =
+        Duration.between(now.atZone(zone).toInstant(), target.atZone(zone).toInstant())
+            .toMillis().coerceAtLeast(1_000L)
 }
 
 internal object ReminderEventTime {
@@ -222,7 +226,7 @@ object ReminderScheduler {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             return
         }
-        val delay = Duration.between(LocalDateTime.now(), plan.triggerAt).toMillis().coerceAtLeast(1_000)
+        val delay = ReminderTiming.fallbackDelayMillis(LocalDateTime.now(), plan.triggerAt, ZoneId.systemDefault())
         val request = OneTimeWorkRequestBuilder<ShiftReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setInputData(Data.Builder()
