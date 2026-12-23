@@ -147,12 +147,17 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     suspend fun importBackup(json: String): ScheduleBackupContents {
         val imported = ScheduleBackupCodec.decode(json)
         val schedule = imported.schedule.validateAndGet()
-        transform { schedule }
+        // Restore the schedule without scheduling against the previous device's reminder settings.
+        // ReminderRepository.replaceAll() applies the imported settings and schedules once afterwards.
+        transform(rescheduleReminders = false) { schedule }
         val validIds = schedule.shifts.map { it.id }.toSet()
         return imported.copy(reminders = imported.reminders.filterKeys { it in validIds })
     }
 
-    private suspend fun transform(block: (ScheduleData) -> ScheduleData): ScheduleData {
+    private suspend fun transform(
+        rescheduleReminders: Boolean = true,
+        block: (ScheduleData) -> ScheduleData
+    ): ScheduleData {
         migrateLegacyIfNeeded()
         var result: ScheduleData? = null
         dataStore.edit { prefs ->
@@ -161,7 +166,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             prefs[payloadKey] = encode(next)
             result = next
         }
-        ReminderScheduler.rescheduleIfEnabled(context)
+        if (rescheduleReminders) ReminderScheduler.rescheduleIfEnabled(context)
         return checkNotNull(result)
     }
 
