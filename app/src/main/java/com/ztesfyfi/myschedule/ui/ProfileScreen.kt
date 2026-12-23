@@ -87,7 +87,7 @@ internal fun ProfileScreen(
     Text("显示设置", style = MaterialTheme.typography.titleMedium)
     FontSizeSetting("公历日期字体", dateFontSize, 12f, 28f, onDateFontSize)
     FontSizeSetting("农历字体", lunarFontSize, 8f, 18f, onLunarFontSize)
-    FontSizeSetting("班次字体", shiftFontSize, 8f, 22f, onShiftFontSize)
+    FontSizeSetting("班次字体", shiftFontSize, 8f, 18f, onShiftFontSize)
     Text("主题模式", style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
