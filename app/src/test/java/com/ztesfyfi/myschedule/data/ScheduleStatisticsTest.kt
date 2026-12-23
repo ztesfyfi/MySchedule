@@ -28,7 +28,7 @@ class ScheduleStatisticsTest {
         val csv = ScheduleStatistics.monthlyCsv(data.copy(
             shifts = data.shifts.map { if (it.id == "day") it.copy(name = "白班,支援") else it }
         ), month)
-        assertTrue(csv.startsWith("日期,班次,开始时间,结束时间,时长(分钟)"))
+        assertTrue(csv.startsWith("日期,班次,开始时间,结束时间,时长(分钟，归属排班起始日)"))
         assertTrue(csv.contains("\"白班,支援\""))
         assertEquals(32, csv.trimEnd().lines().size)
     }

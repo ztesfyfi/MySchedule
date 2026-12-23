@@ -47,6 +47,15 @@ class ReminderConfigCodecTest {
     }
 
     @Test
+    fun `one malformed shift config does not erase other valid configs`() {
+        val payload = """{"valid":{"startEnabled":true,"startMinutesBefore":[30,0],"soundEnabled":false},"broken":{"startEnabled":true,"startMinutesBefore":"thirty"}}"""
+        val decoded = ReminderConfigCodec.decode(payload)
+        assertEquals(setOf("valid"), decoded.keys)
+        assertEquals(listOf(30, 0), decoded.getValue("valid").startMinutesBefore)
+        assertFalse(decoded.getValue("valid").soundEnabled)
+    }
+
+    @Test
     fun `malformed payload safely falls back to empty settings`() {
         assertTrue(ReminderConfigCodec.decode("{not-json").isEmpty())
         assertTrue(ReminderConfigCodec.decode(null).isEmpty())

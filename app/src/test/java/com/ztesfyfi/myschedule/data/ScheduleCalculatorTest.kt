@@ -53,6 +53,17 @@ class ScheduleCalculatorTest {
         assertEquals(UNASSIGNED_SHIFT_ID, longSchedule.shiftFor(LocalDate.of(2035, 12, 30)))
     }
 
+    @Test fun `out of range override cannot assign a shift`() {
+        val changed = data.copy(overrides = mapOf("2026-12-29" to "b", "2027-01-04" to "a"))
+        assertEquals(UNASSIGNED_SHIFT_ID, changed.shiftFor(LocalDate.of(2026, 12, 29)))
+        assertEquals(UNASSIGNED_SHIFT_ID, changed.shiftFor(LocalDate.of(2027, 1, 4)))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `same start and end time is rejected`() {
+        Shift("same", "错误班次", "08:00", "08:00").durationMinutes
+    }
+
     @Test fun `validation accepts unassigned override`() {
         val changed = data.copy(overrides = mapOf("2026-12-30" to UNASSIGNED_SHIFT_ID))
         assertTrue(changed.overrides.values.single() == UNASSIGNED_SHIFT_ID)

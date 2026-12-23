@@ -117,7 +117,8 @@ private fun ScheduleApp() {
         uri?.let { target ->
             scope.launch {
                 runCatching {
-                    val text = vm.export(state.data)
+                    val reminderConfigs = state.data.shifts.associate { it.id to state.reminderSettings.forShift(it.id) }
+                    val text = vm.export(state.data, reminderConfigs)
                     withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(target)?.use { it.write(text.toByteArray()) } }
                 }.onFailure { vm.reportMessage("导出失败：${it.message}") }.onSuccess { vm.reportMessage("备份导出成功") }
             }

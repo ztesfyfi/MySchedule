@@ -15,11 +15,21 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 
 internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
+
+internal suspend fun readScheduleSnapshot(context: Context): ScheduleData {
+    val values = context.scheduleDataStore.data.first()
+    val schema = values[intPreferencesKey("schema_version")] ?: 0
+    if (schema != 2) return ScheduleData()
+    val payload = values[stringPreferencesKey("schedule_json")] ?: return ScheduleData()
+    return runCatching { ScheduleCodec.decode(payload) }.getOrDefault(ScheduleData())
+}
 private val schemaKey = intPreferencesKey("schema_version")
 private val payloadKey = stringPreferencesKey("schedule_json")
 
@@ -30,10 +40,14 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .onStart { migrateLegacyIfNeeded() }
         .map { prefs ->
-            val current = runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
-            runCatching { ScheduleWidgetUpdater.update(context, current) }
-            current
+            runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
         }
+        .distinctUntilChanged()
+
+    suspend fun refreshWidget() {
+        migrateLegacyIfNeeded()
+        runCatching { ScheduleWidgetUpdater.update(context) }
+    }
 
     private suspend fun migrateLegacyIfNeeded() {
         dataStore.edit { prefs ->
@@ -47,7 +61,6 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             val oldNames = legacy.getString("shifts", "休息,早班,中班,夜班,出夜")
                 .orEmpty().split(",").map(String::trim).filter(String::isNotEmpty).distinct()
             val names = oldNames.ifEmpty { listOf("休息") }
-            val ids = names.associate { stableId(it) to it }
             val oldColors = runCatching {
                 legacy.getString("shiftColors", "{}")!!.let(::JSONObject).let { obj ->
                     obj.keys().asSequence().associateWith { obj.getLong(it) }
@@ -65,10 +78,8 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
                 .filter { it in names }.map(::stableId)
             val overrides = runCatching {
                 legacy.getString("overrides", "{}")!!.let(::JSONObject).let { obj ->
-                    obj.keys().asSequence().mapNotNull { date ->
-                        val name = obj.getString(date)
-                        ids[name]?.let { date to it }
-                    }.toMap()
+                    obj.keys().asSequence().associateWith { date -> obj.getString(date) }
+                        .let { legacyOverridesForNames(names, it) }
                 }
             }.getOrDefault(emptyMap())
             val migrated = ScheduleData(
@@ -106,7 +117,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(shifts = current.shifts + shift.copy(id = UUID.randomUUID().toString()))
     }
 
-    suspend fun deleteShift(id: String, replacementId: String): ScheduleData = transform { current ->
+    suspend fun deleteShift(id: String, replacementId: String): ScheduleData = transform(rescheduleReminders = false) { current ->
         if (current.shifts.size <= 1) error("至少保留一个班次")
         if (id !in current.shifts.map { it.id } || replacementId !in current.shifts.map { it.id } || id == replacementId) {
             error("请选择有效的替代班次")
@@ -126,6 +137,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     }
 
     suspend fun setOverride(date: LocalDate, shiftId: String?): ScheduleData = transform { current ->
+        if (shiftId != null) {
+            val offset = java.time.temporal.ChronoUnit.DAYS.between(current.anchor, date)
+            if (offset < 0 || offset >= current.durationDays) error("排班范围外不能设置单日调整")
+        }
         val key = date.toString()
         val next = if (shiftId == null) current.overrides - key else current.overrides + (key to shiftId)
         if (shiftId != null && current.shiftById(shiftId) == null) error("无效班次")
@@ -136,14 +151,23 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(overrides = current.overrides - dates.map(LocalDate::toString).toSet())
     }
 
-    fun export(data: ScheduleData): String = ScheduleBackupCodec.encode(data)
+    fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig> = emptyMap()): String =
+        ScheduleBackupCodec.encode(data, reminders.filterKeys { id -> data.shifts.any { it.id == id } })
 
-    suspend fun importBackup(json: String): ScheduleData {
-        val imported = ScheduleBackupCodec.decode(json).validateAndGet()
-        return transform { imported }
+    internal suspend fun importBackup(json: String): ScheduleBackupContents {
+        val imported = ScheduleBackupCodec.decode(json)
+        val schedule = imported.schedule.validateAndGet()
+        // Restore the schedule without scheduling against the previous device's reminder settings.
+        // ReminderRepository.replaceAll() applies the imported settings and schedules once afterwards.
+        transform(rescheduleReminders = false) { schedule }
+        val validIds = schedule.shifts.map { it.id }.toSet()
+        return imported.copy(reminders = imported.reminders.filterKeys { it in validIds })
     }
 
-    private suspend fun transform(block: (ScheduleData) -> ScheduleData): ScheduleData {
+    private suspend fun transform(
+        rescheduleReminders: Boolean = true,
+        block: (ScheduleData) -> ScheduleData
+    ): ScheduleData {
         migrateLegacyIfNeeded()
         var result: ScheduleData? = null
         dataStore.edit { prefs ->
@@ -152,8 +176,11 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             prefs[payloadKey] = encode(next)
             result = next
         }
-        ReminderScheduler.rescheduleIfEnabled(context)
-        return checkNotNull(result)
+        val saved = checkNotNull(result)
+        // Refresh Glance only after DataStore has committed the new schedule.
+        runCatching { ScheduleWidgetUpdater.update(context) }
+        if (rescheduleReminders) ReminderScheduler.rescheduleIfEnabled(context)
+        return saved
     }
 
     companion object {
@@ -169,5 +196,13 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             if (schema == CURRENT_SCHEMA && payload != null) ScheduleCodec.decode(payload) else ScheduleData()
     }
 }
+
+internal fun legacyShiftIdForName(names: List<String>, name: String): String? =
+    names.firstOrNull { it == name }?.let(ScheduleCodec::stableId)
+
+internal fun legacyOverridesForNames(names: List<String>, overridesByDate: Map<String, String>): Map<String, String> =
+    overridesByDate.mapNotNull { (date, shiftName) ->
+        legacyShiftIdForName(names, shiftName)?.let { stableId -> date to stableId }
+    }.toMap()
 
 private fun ScheduleData.validateAndGet(): ScheduleData = also { it.validate() }
