@@ -6,8 +6,14 @@ import java.time.LocalDate
 internal object ReminderStatePolicy {
     fun pruneFired(keys: Set<String>, cutoff: LocalDate): Set<String> =
         keys.filterTo(mutableSetOf()) { key ->
-            val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
-            date != null && !date.isBefore(cutoff)
+            val parts = key.split("|")
+            if (parts.size != 4 || parts[1].isBlank() || parts[2] !in setOf("start", "end")) {
+                false
+            } else {
+                val date = runCatching { LocalDate.parse(parts[0]) }.getOrNull()
+                val minutes = parts[3].toIntOrNull()
+                date != null && !date.isBefore(cutoff) && minutes != null && minutes in 0..1440
+            }
         }
 
     fun pruneClaims(
