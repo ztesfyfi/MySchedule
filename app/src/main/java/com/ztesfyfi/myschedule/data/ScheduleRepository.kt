@@ -141,11 +141,15 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(overrides = current.overrides - dates.map(LocalDate::toString).toSet())
     }
 
-    fun export(data: ScheduleData): String = ScheduleBackupCodec.encode(data)
+    fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig> = emptyMap()): String =
+        ScheduleBackupCodec.encode(data, reminders.filterKeys { id -> data.shifts.any { it.id == id } })
 
-    suspend fun importBackup(json: String): ScheduleData {
-        val imported = ScheduleBackupCodec.decode(json).validateAndGet()
-        return transform { imported }
+    suspend fun importBackup(json: String): ScheduleBackupContents {
+        val imported = ScheduleBackupCodec.decode(json)
+        val schedule = imported.schedule.validateAndGet()
+        transform { schedule }
+        val validIds = schedule.shifts.map { it.id }.toSet()
+        return imported.copy(reminders = imported.reminders.filterKeys { it in validIds })
     }
 
     private suspend fun transform(block: (ScheduleData) -> ScheduleData): ScheduleData {
