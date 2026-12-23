@@ -50,6 +50,7 @@ class ScheduleViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { localState.value = localState.value.copy(lunarDates = lunar.load()) }
+        viewModelScope.launch { repository.refreshWidget() }
         viewModelScope.launch { reminderRepository.rescheduleOnStartup() }
     }
 
