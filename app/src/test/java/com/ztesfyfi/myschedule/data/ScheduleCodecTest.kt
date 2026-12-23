@@ -44,9 +44,19 @@ class ScheduleCodecTest {
         assertEquals(listOf("a"), ScheduleCodec.decode(payload).cycle)
     }
 
-    @Test fun `legacy override shift names map to stable ids without reversing keys`() {
+    @Test fun `legacy overrides preserve date keys and map shift names to stable ids`() {
         val names = listOf("休息", "早班", "夜班")
-        assertEquals(ScheduleCodec.stableId("早班"), legacyShiftIdForName(names, "早班"))
+        val migrated = legacyOverridesForNames(
+            names,
+            mapOf("2026-12-12" to "早班", "2026-12-13" to "夜班", "2026-12-14" to "已删除班次")
+        )
+        assertEquals(
+            mapOf(
+                "2026-12-12" to ScheduleCodec.stableId("早班"),
+                "2026-12-13" to ScheduleCodec.stableId("夜班")
+            ),
+            migrated
+        )
         assertEquals(null, legacyShiftIdForName(names, "已删除班次"))
     }
 
