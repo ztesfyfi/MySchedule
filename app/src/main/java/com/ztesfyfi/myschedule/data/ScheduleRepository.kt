@@ -15,6 +15,7 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.first
@@ -77,10 +78,8 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
                 .filter { it in names }.map(::stableId)
             val overrides = runCatching {
                 legacy.getString("overrides", "{}")!!.let(::JSONObject).let { obj ->
-                    obj.keys().asSequence().mapNotNull { date ->
-                        val name = obj.getString(date)
-                        legacyShiftIdForName(names, name)?.let { date to it }
-                    }.toMap()
+                    obj.keys().asSequence().associateWith { date -> obj.getString(date) }
+                        .let { legacyOverridesForNames(names, it) }
                 }
             }.getOrDefault(emptyMap())
             val migrated = ScheduleData(
@@ -200,5 +199,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
 
 internal fun legacyShiftIdForName(names: List<String>, name: String): String? =
     names.firstOrNull { it == name }?.let(ScheduleCodec::stableId)
+
+internal fun legacyOverridesForNames(names: List<String>, overridesByDate: Map<String, String>): Map<String, String> =
+    overridesByDate.mapNotNull { (date, shiftName) ->
+        legacyShiftIdForName(names, shiftName)?.let { stableId -> date to stableId }
+    }.toMap()
 
 private fun ScheduleData.validateAndGet(): ScheduleData = also { it.validate() }
