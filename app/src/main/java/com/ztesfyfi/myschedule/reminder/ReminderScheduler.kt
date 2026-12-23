@@ -380,8 +380,8 @@ object ReminderScheduler {
         val cutoff = LocalDate.now().minusDays(2)
         context.reminderDataStore.edit { values ->
             val kept = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
-            kept.add(key)
-            values[FIRED_KEY] = JSONArray(kept.sorted()).toString()
+            val updated = kept + key
+            values[FIRED_KEY] = JSONArray(updated.sorted()).toString()
             val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
             claims.remove(key)
             values[CLAIMED_KEY] = claims.toString()
