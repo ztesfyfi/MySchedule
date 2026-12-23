@@ -7,7 +7,7 @@ import org.junit.Test
 class ReminderStatePolicyTest {
     @Test
     fun pruneFiredKeepsRecentValidDatesAndDropsExpiredOrMalformedKeys() {
-        val cutoff = LocalDate.of(2026, 12, 21)
+        val cutoff = LocalDate.of(2026, 12, 19)
         val keys = setOf(
             "2026-12-18|old|start|30",
             "2026-12-19|recent|start|30",
