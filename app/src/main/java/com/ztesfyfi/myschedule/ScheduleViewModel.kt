@@ -67,7 +67,18 @@ class ScheduleViewModel @Inject constructor(
 
     fun addShift(shift: Shift) = action { repository.addShift(shift) }
     fun saveShift(shift: Shift, originalId: String?) = action { repository.saveShift(shift, originalId) }
-    fun deleteShift(id: String, replacementId: String) = action { repository.deleteShift(id, replacementId) }
+    fun deleteShift(id: String, replacementId: String) {
+        viewModelScope.launch {
+            runCatching {
+                val updated = repository.deleteShift(id, replacementId)
+                reminderRepository.retainShiftIds(updated.shifts.map { it.id }.toSet())
+            }.onSuccess {
+                localState.value = localState.value.copy(message = "班次已删除，相关提醒配置已清理")
+            }.onFailure {
+                localState.value = localState.value.copy(message = it.message ?: "删除班次失败")
+            }
+        }
+    }
     fun saveCycle(cycle: List<String>, durationDays: Int, anchor: LocalDate?) = action {
         repository.saveCycle(cycle, durationDays, anchor)
     }
