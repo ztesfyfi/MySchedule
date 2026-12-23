@@ -73,8 +73,21 @@ class ScheduleViewModel @Inject constructor(
     }
     fun setOverride(date: LocalDate, shiftId: String?) = action { repository.setOverride(date, shiftId) }
     fun restoreOverrides(dates: Collection<LocalDate>) = action { repository.restoreOverrides(dates) }
-    fun export(data: ScheduleData): String = repository.export(data)
-    fun importBackup(json: String) = action(successMessage = "备份恢复成功") { repository.importBackup(json) }
+    fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig>): String =
+        repository.export(data, reminders)
+
+    fun importBackup(json: String) {
+        viewModelScope.launch {
+            runCatching {
+                val imported = repository.importBackup(json)
+                reminderRepository.replaceAll(imported.reminders, imported.schedule.shifts.map { it.id }.toSet())
+            }.onSuccess {
+                localState.value = localState.value.copy(message = "备份恢复成功（含班次提醒配置）")
+            }.onFailure {
+                localState.value = localState.value.copy(message = it.message ?: "备份恢复失败")
+            }
+        }
+    }
 
     fun showDialog(dialog: ScheduleDialog, shiftId: String? = null) {
         localState.value = localState.value.copy(dialog = dialog, dialogShiftId = shiftId)
