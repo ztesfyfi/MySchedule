@@ -17,11 +17,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 
 internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
+
+internal suspend fun readScheduleSnapshot(context: Context): ScheduleData {
+    val values = context.scheduleDataStore.data.first()
+    val schema = values[intPreferencesKey("schema_version")] ?: 0
+    if (schema != 2) return ScheduleData()
+    val payload = values[stringPreferencesKey("schedule_json")] ?: return ScheduleData()
+    return runCatching { ScheduleCodec.decode(payload) }.getOrDefault(ScheduleData())
+}
 private val schemaKey = intPreferencesKey("schema_version")
 private val payloadKey = stringPreferencesKey("schedule_json")
 
@@ -35,7 +42,11 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
         }
         .distinctUntilChanged()
-        .onEach { current -> runCatching { ScheduleWidgetUpdater.update(context, current) } }
+
+    suspend fun refreshWidget() {
+        migrateLegacyIfNeeded()
+        runCatching { ScheduleWidgetUpdater.update(context) }
+    }
 
     private suspend fun migrateLegacyIfNeeded() {
         dataStore.edit { prefs ->
@@ -166,8 +177,11 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             prefs[payloadKey] = encode(next)
             result = next
         }
+        val saved = checkNotNull(result)
+        // Refresh Glance only after DataStore has committed the new schedule.
+        runCatching { ScheduleWidgetUpdater.update(context) }
         if (rescheduleReminders) ReminderScheduler.rescheduleIfEnabled(context)
-        return checkNotNull(result)
+        return saved
     }
 
     companion object {
