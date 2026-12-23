@@ -73,6 +73,15 @@ class ReminderRepository @Inject constructor(
         ReminderScheduler.scheduleNext(context)
     }
 
+    suspend fun retainShiftIds(validShiftIds: Set<String>) {
+        context.reminderDataStore.edit { values ->
+            val current = ReminderConfigCodec.decode(values[SHIFT_CONFIGS])
+            val retained = current.filterKeys { it in validShiftIds && it.isNotBlank() }
+            if (retained != current) values[SHIFT_CONFIGS] = ReminderConfigCodec.encode(retained)
+        }
+        ReminderScheduler.scheduleNext(context)
+    }
+
     companion object {
         private val SHIFT_CONFIGS = stringPreferencesKey("shift_configs_v2")
         internal val LEGACY_ENABLED_KEY = booleanPreferencesKey("enabled")
