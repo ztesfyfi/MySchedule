@@ -144,7 +144,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig> = emptyMap()): String =
         ScheduleBackupCodec.encode(data, reminders.filterKeys { id -> data.shifts.any { it.id == id } })
 
-    suspend fun importBackup(json: String): ScheduleBackupContents {
+    internal suspend fun importBackup(json: String): ScheduleBackupContents {
         val imported = ScheduleBackupCodec.decode(json)
         val schedule = imported.schedule.validateAndGet()
         // Restore the schedule without scheduling against the previous device's reminder settings.
