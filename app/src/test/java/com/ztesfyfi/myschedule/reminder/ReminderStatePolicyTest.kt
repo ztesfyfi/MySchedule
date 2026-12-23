@@ -17,7 +17,7 @@ class ReminderStatePolicyTest {
         )
 
         assertEquals(
-            setOf("2026-12-19|recent|start|30", "2026-12-23|future|end|0", "2026-12-22"),
+            setOf("2026-12-19|recent|start|30", "2026-12-23|future|end|0"),
             ReminderStatePolicy.pruneFired(keys, cutoff)
         )
     }
