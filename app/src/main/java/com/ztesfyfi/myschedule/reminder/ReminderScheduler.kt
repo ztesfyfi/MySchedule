@@ -44,6 +44,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -79,6 +81,7 @@ object ReminderScheduler {
     private val FIRED_KEY = stringPreferencesKey("fired_reminders_v2")
     private val CLAIMED_KEY = stringPreferencesKey("claimed_reminders_v1")
     private const val CLAIM_LEASE_MILLIS = 5 * 60 * 1000L
+    private val schedulingMutex = Mutex()
 
     private data class ReminderPlan(
         val date: LocalDate,
@@ -90,14 +93,14 @@ object ReminderScheduler {
         val key: String get() = reminderKey(date, shiftId, eventType, minutesBefore)
     }
 
-    suspend fun scheduleNext(context: Context) {
+    suspend fun scheduleNext(context: Context) = schedulingMutex.withLock {
         WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
         val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!notificationPermissionGranted) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             cancelExactAlarms(context)
-            return
+            return@withLock
         }
         if (canUseExactAlarms(context)) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
@@ -298,10 +301,7 @@ object ReminderScheduler {
         val cutoff = LocalDate.now().minusDays(2)
         var kept = emptySet<String>()
         context.reminderDataStore.edit { values ->
-            kept = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { key ->
-                val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
-                date != null && !date.isBefore(cutoff)
-            }
+            kept = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
             val encoded = JSONArray(kept.sorted()).toString()
             if (values[FIRED_KEY] != encoded) values[FIRED_KEY] = encoded
         }
@@ -313,16 +313,14 @@ object ReminderScheduler {
         var kept = emptyMap<String, Long>()
         context.reminderDataStore.edit { values ->
             val root = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
-            kept = buildMap {
+            val decoded = buildMap {
                 val keys = root.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    val timestamp = root.optLong(key, 0L)
-                    if (timestamp > 0L && !ReminderClaimPolicy.canClaim(false, timestamp, now, CLAIM_LEASE_MILLIS)) {
-                        put(key, timestamp)
-                    }
+                    put(key, root.optLong(key, 0L))
                 }
             }
+            kept = ReminderStatePolicy.pruneClaims(decoded, now, CLAIM_LEASE_MILLIS)
             val encoded = JSONObject().apply { kept.toSortedMap().forEach { (key, timestamp) -> put(key, timestamp) } }.toString()
             if (values[CLAIMED_KEY] != encoded) values[CLAIMED_KEY] = encoded
         }
@@ -353,15 +351,17 @@ object ReminderScheduler {
         val cutoff = LocalDate.now().minusDays(2)
         var claimed = false
         context.reminderDataStore.edit { values ->
-            val fired = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { old ->
-                val date = runCatching { LocalDate.parse(old.substringBefore("|")) }.getOrNull()
-                date != null && !date.isBefore(cutoff)
-            }
+            val fired = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
             val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
-            claims.keys().asSequence().toList().forEach { oldKey ->
-                val timestamp = claims.optLong(oldKey, 0L)
-                if (ReminderClaimPolicy.canClaim(false, timestamp, now, CLAIM_LEASE_MILLIS)) claims.remove(oldKey)
-            }
+            val activeClaims = ReminderStatePolicy.pruneClaims(
+                buildMap {
+                    claims.keys().asSequence().forEach { oldKey -> put(oldKey, claims.optLong(oldKey, 0L)) }
+                },
+                now,
+                CLAIM_LEASE_MILLIS
+            )
+            claims.keys().asSequence().toList().forEach(claims::remove)
+            activeClaims.forEach { (claimKey, timestamp) -> claims.put(claimKey, timestamp) }
             val existingClaim = if (claims.has(key)) claims.optLong(key, 0L) else null
             if (ReminderClaimPolicy.canClaim(key in fired, existingClaim, now, CLAIM_LEASE_MILLIS)) {
                 claims.put(key, now)
@@ -379,10 +379,7 @@ object ReminderScheduler {
         val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
         val cutoff = LocalDate.now().minusDays(2)
         context.reminderDataStore.edit { values ->
-            val kept = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { old ->
-                val date = runCatching { LocalDate.parse(old.substringBefore("|")) }.getOrNull()
-                date != null && !date.isBefore(cutoff)
-            }
+            val kept = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
             kept.add(key)
             values[FIRED_KEY] = JSONArray(kept.sorted()).toString()
             val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
