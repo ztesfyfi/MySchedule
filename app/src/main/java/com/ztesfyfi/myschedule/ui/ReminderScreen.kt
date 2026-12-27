@@ -121,10 +121,10 @@ internal fun ReminderScreen(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(if (minutes == 0) "上班时提醒" else "上班前 $minutes 分钟")
                             Row {
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     editorShiftId = shift.id; editorIsStart = true; editorIndex = index; minutesText = minutes.toString()
                                 }) { Text("修改") }
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     saveConfig(shift.id, config.copy(startMinutesBefore = config.startMinutesBefore.toMutableList().also { it.removeAt(index) }))
                                 }) { Text("删除") }
                             }
@@ -145,10 +145,10 @@ internal fun ReminderScreen(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(if (minutes == 0) "下班时提醒" else "下班前 $minutes 分钟")
                             Row {
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     editorShiftId = shift.id; editorIsStart = false; editorIndex = index; minutesText = minutes.toString()
                                 }) { Text("修改") }
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     saveConfig(shift.id, config.copy(endMinutesBefore = config.endMinutesBefore.toMutableList().also { it.removeAt(index) }))
                                 }) { Text("删除") }
                             }
@@ -203,7 +203,7 @@ internal fun ReminderScreen(
                 }
             },
             confirmButton = {
-                TextButton(enabled = valid, onClick = {
+                TextButton(enabled = valid && shifts.any { it.id == targetShiftId && it.startTime != null && it.endTime != null }, onClick = {
                     val minutes = minutesText.toInt()
                     val current = settings.forShift(targetShiftId)
                     if (editorIsStart) {
