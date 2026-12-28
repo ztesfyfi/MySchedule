@@ -115,27 +115,39 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                    NumberWheelPicker(
-                        value = pickerTime.hour,
-                        range = 0..23,
-                        description = "小时",
-                        modifier = Modifier.weight(1f),
-                        onValueChange = {
-                            if (editingTime == "start") updateStartTime(it, pickerTime.minute)
-                            else updateEndTime(it, pickerTime.minute)
+                        if (editingTime == "start") {
+                            NumberWheelPicker(
+                                value = pickerTime.hour,
+                                range = 0..23,
+                                description = "开始时间小时",
+                                modifier = Modifier.weight(1f),
+                                onValueChange = { updateStartTime(it, pickerTime.minute) }
+                            )
+                            Text(":", style = MaterialTheme.typography.headlineMedium)
+                            NumberWheelPicker(
+                                value = pickerTime.minute,
+                                range = 0..59,
+                                description = "开始时间分钟",
+                                modifier = Modifier.weight(1f),
+                                onValueChange = { updateStartTime(pickerTime.hour, it) }
+                            )
+                        } else {
+                            NumberWheelPicker(
+                                value = pickerTime.hour,
+                                range = 0..23,
+                                description = "结束时间小时",
+                                modifier = Modifier.weight(1f),
+                                onValueChange = { updateEndTime(it, pickerTime.minute) }
+                            )
+                            Text(":", style = MaterialTheme.typography.headlineMedium)
+                            NumberWheelPicker(
+                                value = pickerTime.minute,
+                                range = 0..59,
+                                description = "结束时间分钟",
+                                modifier = Modifier.weight(1f),
+                                onValueChange = { updateEndTime(pickerTime.hour, it) }
+                            )
                         }
-                    )
-                    Text(":", style = MaterialTheme.typography.headlineMedium)
-                    NumberWheelPicker(
-                        value = pickerTime.minute,
-                        range = 0..59,
-                        description = "分钟",
-                        modifier = Modifier.weight(1f),
-                        onValueChange = {
-                            if (editingTime == "start") updateStartTime(pickerTime.hour, it)
-                            else updateEndTime(pickerTime.hour, it)
-                        }
-                    )
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -206,6 +218,7 @@ private fun NumberWheelPicker(
     modifier: Modifier = Modifier,
     onValueChange: (Int) -> Unit
 ) {
+    val latestOnValueChange = rememberUpdatedState(onValueChange)
     AndroidView(
         modifier = modifier.height(148.dp),
         factory = { context ->
@@ -219,9 +232,14 @@ private fun NumberWheelPicker(
             }
         },
         update = { picker ->
+            // Detach the old listener before syncing Compose state into the native view.
+            // Programmatic value changes must never be interpreted as user input.
+            picker.setOnValueChangedListener(null)
             val safeValue = value.coerceIn(range)
             if (picker.value != safeValue) picker.value = safeValue
-            picker.setOnValueChangedListener { _, _, newValue -> onValueChange(newValue) }
+            picker.setOnValueChangedListener { _, _, newValue ->
+                latestOnValueChange.value(newValue)
+            }
         }
     )
 }
