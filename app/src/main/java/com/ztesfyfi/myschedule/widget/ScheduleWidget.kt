@@ -27,7 +27,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.ztesfyfi.myschedule.MainActivity
 import com.ztesfyfi.myschedule.data.ScheduleCalculator
-import com.ztesfyfi.myschedule.data.ScheduleCodec
+import com.ztesfyfi.myschedule.data.readScheduleSnapshot
 import java.time.LocalDate
 
 private data class WidgetEntry(
@@ -40,9 +40,7 @@ private data class WidgetEntry(
 
 class ScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val raw = context.getSharedPreferences("schedule_widget", Context.MODE_PRIVATE)
-            .getString("schedule_json", null)
-        val data = raw?.let { runCatching { ScheduleCodec.decode(it) }.getOrNull() }
+        val data = runCatching { readScheduleSnapshot(context) }.getOrNull()
         val today = LocalDate.now()
         val entries = listOf(today, today.plusDays(1)).map { date ->
             val shift = data?.let { schedule ->

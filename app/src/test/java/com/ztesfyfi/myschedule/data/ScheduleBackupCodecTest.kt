@@ -13,35 +13,56 @@ class ScheduleBackupCodecTest {
         durationDays = 365
     )
 
+    private fun reminders() = mapOf(
+        "night" to ShiftReminderConfig(
+            startEnabled = true,
+            endEnabled = true,
+            startMinutesBefore = listOf(60, 15),
+            endMinutesBefore = listOf(30),
+            soundEnabled = false,
+            vibrationEnabled = true
+        )
+    )
+
     @Test
-    fun currentVersionBackupRoundTripsWithoutChangingShiftFields() {
+    fun currentVersionBackupRoundTripsScheduleAndPerShiftReminders() {
         val original = sample()
-        val encoded = ScheduleBackupCodec.encode(original)
+        val originalReminders = reminders()
+        val encoded = ScheduleBackupCodec.encode(original, originalReminders)
         val root = JSONObject(encoded)
         assertEquals("myschedule", root.getString("format"))
         assertEquals(2, root.getInt("version"))
-        assertEquals(original, ScheduleBackupCodec.decode(encoded))
+        val decoded = ScheduleBackupCodec.decode(encoded)
+        assertEquals(original, decoded.schedule)
+        assertEquals(originalReminders, decoded.reminders)
     }
 
     @Test
-    fun versionOneLegacyJsonBackupRemainsImportable() {
+    fun versionOneLegacyJsonBackupRemainsImportableWithoutReminderSettings() {
         val original = sample()
         val oldEnvelope = JSONObject()
             .put("format", "myschedule")
             .put("version", 1)
             .put("data", JSONObject(ScheduleCodec.encode(original)))
             .toString()
-        assertEquals(original, ScheduleBackupCodec.decode(oldEnvelope))
+        val decoded = ScheduleBackupCodec.decode(oldEnvelope)
+        assertEquals(original, decoded.schedule)
+        assertEquals(emptyMap<String, ShiftReminderConfig>(), decoded.reminders)
     }
 
     @Test
-    fun versionTwoLegacyJsonBackupRemainsImportable() {
+    fun versionTwoHarmonyBackupImportsPerShiftReminderSettings() {
         val original = sample()
         val oldEnvelope = JSONObject()
             .put("format", "myschedule")
             .put("version", 2)
-            .put("data", JSONObject(ScheduleCodec.encode(original)))
+            .put("data", JSONObject(ScheduleCodec.encode(original)).put(
+                "reminders",
+                JSONObject(ReminderConfigCodec.encode(reminders()))
+            ))
             .toString()
-        assertEquals(original, ScheduleBackupCodec.decode(oldEnvelope))
+        val decoded = ScheduleBackupCodec.decode(oldEnvelope)
+        assertEquals(original, decoded.schedule)
+        assertEquals(reminders(), decoded.reminders)
     }
 }

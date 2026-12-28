@@ -34,6 +34,7 @@ import com.ztesfyfi.myschedule.data.ScheduleData
 import com.ztesfyfi.myschedule.data.reminderDataStore
 import com.ztesfyfi.myschedule.data.scheduleDataStore
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -43,16 +44,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object ReminderTiming {
+    fun isValidRequest(eventType: String, minutesBefore: Int): Boolean =
+        eventType in setOf("start", "end") && minutesBefore in 0..1440
+
     fun triggerAt(eventAt: LocalDateTime, minutesBefore: Int, now: LocalDateTime): LocalDateTime? {
         if (!eventAt.isAfter(now)) return null
         val scheduled = eventAt.minusMinutes(minutesBefore.coerceIn(0, 1440).toLong())
         return if (scheduled.isAfter(now)) scheduled else now.plusSeconds(1)
     }
+
+    fun fallbackDelayMillis(now: LocalDateTime, target: LocalDateTime, zone: ZoneId): Long =
+        Duration.between(now.atZone(zone).toInstant(), target.atZone(zone).toInstant())
+            .toMillis().coerceAtLeast(1_000L)
 }
 
 internal object ReminderEventTime {
@@ -69,6 +79,9 @@ object ReminderScheduler {
     private const val SCHEDULED_KEYS = "scheduled_keys_v1"
     private const val HORIZON_DAYS = 30L
     private val FIRED_KEY = stringPreferencesKey("fired_reminders_v2")
+    private val CLAIMED_KEY = stringPreferencesKey("claimed_reminders_v1")
+    private const val CLAIM_LEASE_MILLIS = 5 * 60 * 1000L
+    private val schedulingMutex = Mutex()
 
     private data class ReminderPlan(
         val date: LocalDate,
@@ -80,8 +93,15 @@ object ReminderScheduler {
         val key: String get() = reminderKey(date, shiftId, eventType, minutesBefore)
     }
 
-    suspend fun scheduleNext(context: Context) {
+    suspend fun scheduleNext(context: Context) = schedulingMutex.withLock {
         WorkManager.getInstance(context).cancelUniqueWork(LEGACY_UNIQUE_WORK)
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!notificationPermissionGranted) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+            cancelExactAlarms(context)
+            return@withLock
+        }
         if (canUseExactAlarms(context)) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             scheduleExactAlarms(context)
@@ -106,7 +126,9 @@ object ReminderScheduler {
             return
         }
         val fired = readFiredReminders(context)
+        val claims = readClaimedReminders(context)
         val now = LocalDateTime.now()
+        val nowMillis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val plans = mutableListOf<ReminderPlan>()
         for (offset in 0L..HORIZON_DAYS) {
             val date = LocalDate.now().plusDays(offset)
@@ -115,12 +137,15 @@ object ReminderScheduler {
             val config = settings.forShift(shiftId)
             val start = shift.startTime ?: continue
             val end = shift.endTime ?: continue
+            if (start == end) continue
             if (config.startEnabled) {
                 val eventAt = date.atTime(start)
                 config.startMinutesBefore.forEach { minutes ->
                     val key = reminderKey(date, shiftId, "start", minutes)
                     if (key !in fired) ReminderTiming.triggerAt(eventAt, minutes, now)?.let {
-                        plans += ReminderPlan(date, shiftId, "start", minutes, it)
+                        plans += ReminderPlan(date, shiftId, "start", minutes, deferForActiveClaim(
+                            reminderKey(date, shiftId, "start", minutes), it, claims, nowMillis
+                        ))
                     }
                 }
             }
@@ -129,7 +154,9 @@ object ReminderScheduler {
                 config.endMinutesBefore.forEach { minutes ->
                     val key = reminderKey(date, shiftId, "end", minutes)
                     if (key !in fired) ReminderTiming.triggerAt(eventAt, minutes, now)?.let {
-                        plans += ReminderPlan(date, shiftId, "end", minutes, it)
+                        plans += ReminderPlan(date, shiftId, "end", minutes, deferForActiveClaim(
+                            reminderKey(date, shiftId, "end", minutes), it, claims, nowMillis
+                        ))
                     }
                 }
             }
@@ -138,7 +165,11 @@ object ReminderScheduler {
         val newKeys = plans.mapTo(mutableSetOf()) { it.key }
         val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
         val oldKeys = prefs.getStringSet(SCHEDULED_KEYS, emptySet()).orEmpty().toSet()
+        // Reconcile removed alarms first, then persist the complete desired ledger before
+        // creating new alarms. If the process dies mid-scheduling, the next run can
+        // safely recreate every desired alarm and still knows which stale alarms to cancel.
         (oldKeys - newKeys).forEach { cancelAlarm(context, it) }
+        prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).commit()
 
         plans.forEach { plan ->
             val pending = pendingIntent(context, plan, PendingIntent.FLAG_UPDATE_CURRENT)
@@ -147,11 +178,12 @@ object ReminderScheduler {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
             } catch (_: SecurityException) {
                 // Permission can be revoked between the permission check and scheduling.
+                plans.forEach { scheduled -> cancelAlarm(context, scheduled.key) }
+                cancelExactAlarms(context)
                 enqueueFallback(context, ExistingWorkPolicy.REPLACE)
                 return
             }
         }
-        prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).apply()
     }
 
     private fun pendingIntent(context: Context, plan: ReminderPlan, extraFlags: Int = 0): PendingIntent {
@@ -166,7 +198,7 @@ object ReminderScheduler {
         }
         return PendingIntent.getBroadcast(
             context,
-            key.hashCode(),
+            0,
             intent,
             PendingIntent.FLAG_IMMUTABLE or extraFlags
         )
@@ -177,12 +209,15 @@ object ReminderScheduler {
             action = ACTION_FIRE
             data = Uri.parse("myschedule://reminder/${Uri.encode(key)}")
         }
-        val pending = PendingIntent.getBroadcast(
-            context, key.hashCode(), intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        ) ?: return
-        context.getSystemService(AlarmManager::class.java).cancel(pending)
-        pending.cancel()
+        val manager = context.getSystemService(AlarmManager::class.java)
+        listOf(key.hashCode(), 0).distinct().forEach { requestCode ->
+            val pending = PendingIntent.getBroadcast(
+                context, requestCode, intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            ) ?: return@forEach
+            manager.cancel(pending)
+            pending.cancel()
+        }
     }
 
     private fun cancelExactAlarms(context: Context) {
@@ -197,7 +232,7 @@ object ReminderScheduler {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             return
         }
-        val delay = Duration.between(LocalDateTime.now(), plan.triggerAt).toMillis().coerceAtLeast(1_000)
+        val delay = ReminderTiming.fallbackDelayMillis(LocalDateTime.now(), plan.triggerAt, ZoneId.systemDefault())
         val request = OneTimeWorkRequestBuilder<ShiftReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setInputData(Data.Builder()
@@ -214,21 +249,27 @@ object ReminderScheduler {
         val settings = readReminderSettings(context)
         val schedule = readSchedule(context) ?: return null
         val fired = readFiredReminders(context)
+        val claims = readClaimedReminders(context)
         val now = LocalDateTime.now()
+        val nowMillis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         var best: ReminderPlan? = null
-        for (offset in 0L..3650L) {
+        for (offset in 0L..HORIZON_DAYS) {
             val date = LocalDate.now().plusDays(offset)
             val shiftId = ScheduleCalculator.shiftFor(schedule, date)
             val shift = schedule.shiftById(shiftId) ?: continue
             val config = settings.forShift(shiftId)
             val start = shift.startTime ?: continue
             val end = shift.endTime ?: continue
+            if (start == end) continue
             if (config.startEnabled) {
                 val eventAt = date.atTime(start)
                 config.startMinutesBefore.forEach { minutes ->
                     if (reminderKey(date, shiftId, "start", minutes) in fired) return@forEach
                     val trigger = ReminderTiming.triggerAt(eventAt, minutes, now) ?: return@forEach
-                    val candidate = ReminderPlan(date, shiftId, "start", minutes, trigger)
+                    val candidate = ReminderPlan(
+                        date, shiftId, "start", minutes,
+                        deferForActiveClaim(reminderKey(date, shiftId, "start", minutes), trigger, claims, nowMillis)
+                    )
                     if (best == null || candidate.triggerAt.isBefore(best!!.triggerAt)) best = candidate
                 }
             }
@@ -237,7 +278,10 @@ object ReminderScheduler {
                 config.endMinutesBefore.forEach { minutes ->
                     if (reminderKey(date, shiftId, "end", minutes) in fired) return@forEach
                     val trigger = ReminderTiming.triggerAt(eventAt, minutes, now) ?: return@forEach
-                    val candidate = ReminderPlan(date, shiftId, "end", minutes, trigger)
+                    val candidate = ReminderPlan(
+                        date, shiftId, "end", minutes,
+                        deferForActiveClaim(reminderKey(date, shiftId, "end", minutes), trigger, claims, nowMillis)
+                    )
                     if (best == null || candidate.triggerAt.isBefore(best!!.triggerAt)) best = candidate
                 }
             }
@@ -255,25 +299,117 @@ object ReminderScheduler {
 
     private suspend fun readFiredReminders(context: Context): Set<String> {
         val cutoff = LocalDate.now().minusDays(2)
-        val payload = context.reminderDataStore.data.first()[FIRED_KEY]
-        return decodeFired(payload).filterTo(mutableSetOf()) { key ->
-            val date = runCatching { LocalDate.parse(key.substringBefore("|")) }.getOrNull()
-            date != null && !date.isBefore(cutoff)
+        var kept = emptySet<String>()
+        context.reminderDataStore.edit { values ->
+            kept = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
+            val encoded = JSONArray(kept.sorted()).toString()
+            if (values[FIRED_KEY] != encoded) values[FIRED_KEY] = encoded
         }
+        return kept
+    }
+
+    private suspend fun readClaimedReminders(context: Context): Map<String, Long> {
+        val now = System.currentTimeMillis()
+        var kept = emptyMap<String, Long>()
+        context.reminderDataStore.edit { values ->
+            val root = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            val decoded = buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, root.optLong(key, 0L))
+                }
+            }
+            kept = ReminderStatePolicy.pruneClaims(decoded, now, CLAIM_LEASE_MILLIS)
+            val encoded = JSONObject().apply { kept.toSortedMap().forEach { (key, timestamp) -> put(key, timestamp) } }.toString()
+            if (values[CLAIMED_KEY] != encoded) values[CLAIMED_KEY] = encoded
+        }
+        return kept
+    }
+
+    private fun deferForActiveClaim(
+        key: String,
+        plannedAt: LocalDateTime,
+        claims: Map<String, Long>,
+        nowMillis: Long
+    ): LocalDateTime {
+        val plannedMillis = plannedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val deferredMillis = ReminderClaimPolicy.deferUntilLeaseExpires(
+            plannedMillis, claims[key], nowMillis, CLAIM_LEASE_MILLIS
+        )
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(deferredMillis), ZoneId.systemDefault())
+    }
+
+    private fun reminderKey(dateText: String, shiftId: String, eventType: String, minutes: Int): String =
+        "$dateText|$shiftId|$eventType|$minutes"
+
+    internal suspend fun claimReminder(
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
+    ): Boolean {
+        val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
+        val now = System.currentTimeMillis()
+        val cutoff = LocalDate.now().minusDays(2)
+        var claimed = false
+        context.reminderDataStore.edit { values ->
+            val fired = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
+            val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            val activeClaims = ReminderStatePolicy.pruneClaims(
+                buildMap {
+                    claims.keys().asSequence().forEach { oldKey -> put(oldKey, claims.optLong(oldKey, 0L)) }
+                },
+                now,
+                CLAIM_LEASE_MILLIS
+            )
+            claims.keys().asSequence().toList().forEach(claims::remove)
+            activeClaims.forEach { (claimKey, timestamp) -> claims.put(claimKey, timestamp) }
+            val existingClaim = if (claims.has(key)) claims.optLong(key, 0L) else null
+            if (ReminderClaimPolicy.canClaim(key in fired, existingClaim, now, CLAIM_LEASE_MILLIS)) {
+                claims.put(key, now)
+                claimed = true
+            }
+            values[FIRED_KEY] = JSONArray(fired.sorted()).toString()
+            values[CLAIMED_KEY] = claims.toString()
+        }
+        return claimed
     }
 
     internal suspend fun markReminderFired(
         context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
     ) {
-        val key = "$dateText|$shiftId|$eventType|$minutesBefore"
+        val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
         val cutoff = LocalDate.now().minusDays(2)
         context.reminderDataStore.edit { values ->
-            val kept = decodeFired(values[FIRED_KEY]).filterTo(mutableSetOf()) { old ->
-                val date = runCatching { LocalDate.parse(old.substringBefore("|")) }.getOrNull()
-                date != null && !date.isBefore(cutoff)
-            }
-            kept.add(key)
-            values[FIRED_KEY] = JSONArray(kept.sorted()).toString()
+            val kept = ReminderStatePolicy.pruneFired(decodeFired(values[FIRED_KEY]), cutoff)
+            val updated = kept + key
+            values[FIRED_KEY] = JSONArray(updated.sorted()).toString()
+            val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            claims.remove(key)
+            values[CLAIMED_KEY] = claims.toString()
+        }
+    }
+
+    internal suspend fun releaseReminderClaim(
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
+    ) {
+        val key = reminderKey(dateText, shiftId, eventType, minutesBefore)
+        context.reminderDataStore.edit { values ->
+            val claims = runCatching { JSONObject(values[CLAIMED_KEY].orEmpty()) }.getOrDefault(JSONObject())
+            claims.remove(key)
+            values[CLAIMED_KEY] = claims.toString()
+        }
+    }
+
+    internal suspend fun deliverReminder(
+        context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
+    ): Boolean {
+        if (!claimReminder(context, dateText, shiftId, eventType, minutesBefore)) return false
+        var delivered = false
+        try {
+            delivered = showReminder(context, dateText, shiftId, eventType, minutesBefore)
+            if (delivered) markReminderFired(context, dateText, shiftId, eventType, minutesBefore)
+            return delivered
+        } finally {
+            if (!delivered) releaseReminderClaim(context, dateText, shiftId, eventType, minutesBefore)
         }
     }
 
@@ -318,22 +454,23 @@ object ReminderScheduler {
 
     internal suspend fun showReminder(
         context: Context, dateText: String, shiftId: String, eventType: String, minutesBefore: Int
-    ) {
+    ): Boolean {
+        if (!ReminderTiming.isValidRequest(eventType, minutesBefore)) return false
         val settings = readReminderSettings(context)
-        val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return
-        val schedule = readSchedule(context) ?: return
-        if (ScheduleCalculator.shiftFor(schedule, date) != shiftId) return
-        val shift = schedule.shiftById(shiftId) ?: return
+        val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return false
+        val schedule = readSchedule(context) ?: return false
+        if (ScheduleCalculator.shiftFor(schedule, date) != shiftId) return false
+        val shift = schedule.shiftById(shiftId) ?: return false
         val config = settings.forShift(shiftId)
         val enabled = if (eventType == "start") {
             config.startEnabled && minutesBefore in config.startMinutesBefore
         } else {
             config.endEnabled && minutesBefore in config.endMinutesBefore
         }
-        if (!enabled) return
-        val start = shift.startTime ?: return
+        if (!enabled) return false
+        val start = shift.startTime ?: return false
         val eventAt = if (eventType == "start") date.atTime(start)
-            else ReminderEventTime.endAt(date, start, shift.endTime ?: return)
+            else ReminderEventTime.endAt(date, start, shift.endTime ?: return false)
         val label = if (eventType == "start") "上班" else "下班"
         val lead = if (minutesBefore == 0) "到达${label}时间" else "${label}前 $minutesBefore 分钟"
         val channelId = "shift_reminders_${shiftId}_${if (config.soundEnabled) 1 else 0}_${if (config.vibrationEnabled) 1 else 0}"
@@ -348,10 +485,29 @@ object ReminderScheduler {
             .build()
         val permissionGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (permissionGranted) {
-            val notificationId = listOf(dateText, shiftId, eventType, minutesBefore).joinToString("|").hashCode()
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        if (!permissionGranted) return false
+        val notificationId = notificationIdFor(context, "$dateText|$shiftId|$eventType|$minutesBefore")
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
+        return true
+    }
+
+    private fun notificationIdFor(context: Context, key: String): Int {
+        val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
+        val root = runCatching { JSONObject(prefs.getString("notification_ids_v1", "{}").orEmpty()) }
+            .getOrDefault(JSONObject())
+        val entries = buildMap {
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val oldKey = keys.next()
+                put(oldKey, root.optInt(oldKey, 0))
+            }
         }
+        val allocation = NotificationIdRegistry.allocate(entries, key, LocalDate.now().minusDays(30))
+        val cleaned = JSONObject()
+        allocation.first.toSortedMap().forEach { (entryKey, id) -> cleaned.put(entryKey, id) }
+        // Persist pruning even when the requested key already had an ID.
+        prefs.edit().putString("notification_ids_v1", cleaned.toString()).apply()
+        return allocation.second
     }
 
     private fun createChannel(context: Context, id: String, soundEnabled: Boolean, vibrationEnabled: Boolean) {
@@ -378,8 +534,8 @@ object ReminderScheduler {
     }
 
     internal suspend fun scheduleAfterWorker(context: Context) {
-        if (canUseExactAlarms(context)) scheduleExactAlarms(context)
-        else enqueueFallback(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        // Re-evaluate permissions and cancel stale work/alarms before scheduling the next item.
+        scheduleNext(context)
     }
 
     private const val ACTION_FIRE = "com.ztesfyfi.myschedule.action.FIRE_SHIFT_REMINDER"
@@ -395,8 +551,7 @@ class ShiftReminderReceiver : BroadcastReceiver() {
                 val shiftId = intent.getStringExtra("shift_id") ?: return@launch
                 val eventType = intent.getStringExtra("event_type") ?: return@launch
                 val minutes = intent.getIntExtra("minutes_before", -1)
-                ReminderScheduler.markReminderFired(context, date, shiftId, eventType, minutes)
-                ReminderScheduler.showReminder(context, date, shiftId, eventType, minutes)
+                ReminderScheduler.deliverReminder(context, date, shiftId, eventType, minutes)
                 ReminderScheduler.scheduleNext(context)
             } finally {
                 pending.finish()
@@ -433,8 +588,7 @@ class ShiftReminderWorker(context: Context, params: WorkerParameters) : Coroutin
         val shiftId = inputData.getString("shift_id") ?: return Result.failure()
         val eventType = inputData.getString("event_type") ?: return Result.failure()
         val minutes = inputData.getInt("minutes_before", -1)
-        ReminderScheduler.markReminderFired(applicationContext, date, shiftId, eventType, minutes)
-        ReminderScheduler.showReminder(applicationContext, date, shiftId, eventType, minutes)
+        ReminderScheduler.deliverReminder(applicationContext, date, shiftId, eventType, minutes)
         ReminderScheduler.scheduleAfterWorker(applicationContext)
         Result.success()
     } catch (_: Exception) {

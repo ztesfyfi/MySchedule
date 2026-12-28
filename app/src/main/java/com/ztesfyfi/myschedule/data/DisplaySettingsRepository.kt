@@ -24,7 +24,7 @@ data class DisplaySettings(
     fun normalized(): DisplaySettings = copy(
         dateFontSize = dateFontSize.takeIf(Float::isFinite)?.coerceIn(12f, 28f) ?: 25f,
         lunarFontSize = lunarFontSize.takeIf(Float::isFinite)?.coerceIn(8f, 18f) ?: 10f,
-        shiftFontSize = shiftFontSize.takeIf(Float::isFinite)?.coerceIn(8f, 22f) ?: 10f,
+        shiftFontSize = shiftFontSize.takeIf(Float::isFinite)?.coerceIn(8f, 18f) ?: 10f,
         themeMode = themeMode.takeIf { it in setOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK) } ?: THEME_SYSTEM
     )
 }
@@ -64,7 +64,7 @@ class DisplaySettingsRepository @Inject constructor(
     }
 
     suspend fun setShiftFontSize(value: Float) = store.edit {
-        it[SHIFT_FONT] = value.takeIf(Float::isFinite)?.coerceIn(8f, 22f) ?: 10f
+        it[SHIFT_FONT] = value.takeIf(Float::isFinite)?.coerceIn(8f, 18f) ?: 10f
     }
 
     suspend fun setThemeMode(value: String) = store.edit {

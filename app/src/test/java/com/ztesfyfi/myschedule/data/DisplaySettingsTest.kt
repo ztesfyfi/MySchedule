@@ -13,7 +13,7 @@ class DisplaySettingsTest {
         ).normalized()
         assertEquals(28f, settings.dateFontSize)
         assertEquals(8f, settings.lunarFontSize)
-        assertEquals(22f, settings.shiftFontSize)
+        assertEquals(18f, settings.shiftFontSize)
     }
 
     @Test

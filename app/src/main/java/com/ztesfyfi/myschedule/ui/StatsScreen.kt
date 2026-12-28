@@ -95,9 +95,23 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             TextButton({ onMonth(month.minusMonths(1)) }) { Icon(Icons.Default.ChevronLeft, null); Text("上月") }
             TextButton({ onMonth(month.plusMonths(1)) }) { Text("下月"); Icon(Icons.Default.ChevronRight, null) }
         }
-        val orderedStats = counts.entries.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
-        if (orderedStats.isNotEmpty()) {
-            val totalDays = orderedStats.sumOf { it.value }.toFloat()
+        val orderedStats = counts.entries.filter { it.key != UNASSIGNED_SHIFT_ID }.sortedWith(compareBy<Map.Entry<String, Int>> { data.cycle.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.key })
+        val assignedDays = days.count { ScheduleCalculator.shiftFor(data, it) != UNASSIGNED_SHIFT_ID }
+        val unassignedDays = days.size - assignedDays
+        if (assignedDays == 0) {
+            Card(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("本月暂无排班数据", style = MaterialTheme.typography.titleMedium)
+                    Text("当前月份没有落在已设置的循环排班范围内的日期。", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        if (orderedStats.isNotEmpty() && assignedDays > 0) {
+            val totalDays = assignedDays.toFloat()
             val chartSlices = orderedStats.map { (id, count) ->
                 val shift = data.shiftById(id) ?: Shift(UNASSIGNED_SHIFT_ID, "未排班", color = 0xFF777777)
                 count to shiftColor(shift)
@@ -118,10 +132,14 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(12.dp).background(shiftColor(shift), RoundedCornerShape(3.dp)))
                         Text(shift.name, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Medium)
-                        Text("${count}天 · ${(count * 100f / days.size).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${count}天 · ${(count * 100f / assignedDays).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+        }
+        if (assignedDays > 0 && unassignedDays > 0) {
+            Text("未排班：${unassignedDays} 天", Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         val overrides = data.overrides.keys.count { key -> runCatching { YearMonth.from(LocalDate.parse(key)) == month }.getOrDefault(false) }
         Text("循环长度：${data.cycle.size} 天 · 本月单日调整：$overrides 天", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

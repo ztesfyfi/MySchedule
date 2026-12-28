@@ -50,6 +50,7 @@ class ScheduleViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { localState.value = localState.value.copy(lunarDates = lunar.load()) }
+        viewModelScope.launch { repository.refreshWidget() }
         viewModelScope.launch { reminderRepository.rescheduleOnStartup() }
     }
 
@@ -67,14 +68,38 @@ class ScheduleViewModel @Inject constructor(
 
     fun addShift(shift: Shift) = action { repository.addShift(shift) }
     fun saveShift(shift: Shift, originalId: String?) = action { repository.saveShift(shift, originalId) }
-    fun deleteShift(id: String, replacementId: String) = action { repository.deleteShift(id, replacementId) }
+    fun deleteShift(id: String, replacementId: String) {
+        viewModelScope.launch {
+            runCatching {
+                val updated = repository.deleteShift(id, replacementId)
+                reminderRepository.retainShiftIds(updated.shifts.map { it.id }.toSet())
+            }.onSuccess {
+                localState.value = localState.value.copy(message = "班次已删除，相关提醒配置已清理")
+            }.onFailure {
+                localState.value = localState.value.copy(message = it.message ?: "删除班次失败")
+            }
+        }
+    }
     fun saveCycle(cycle: List<String>, durationDays: Int, anchor: LocalDate?) = action {
         repository.saveCycle(cycle, durationDays, anchor)
     }
     fun setOverride(date: LocalDate, shiftId: String?) = action { repository.setOverride(date, shiftId) }
     fun restoreOverrides(dates: Collection<LocalDate>) = action { repository.restoreOverrides(dates) }
-    fun export(data: ScheduleData): String = repository.export(data)
-    fun importBackup(json: String) = action(successMessage = "备份恢复成功") { repository.importBackup(json) }
+    fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig>): String =
+        repository.export(data, reminders)
+
+    fun importBackup(json: String) {
+        viewModelScope.launch {
+            runCatching {
+                val imported = repository.importBackup(json)
+                reminderRepository.replaceAll(imported.reminders, imported.schedule.shifts.map { it.id }.toSet())
+            }.onSuccess {
+                localState.value = localState.value.copy(message = "备份恢复成功（含班次提醒配置）")
+            }.onFailure {
+                localState.value = localState.value.copy(message = it.message ?: "备份恢复失败")
+            }
+        }
+    }
 
     fun showDialog(dialog: ScheduleDialog, shiftId: String? = null) {
         localState.value = localState.value.copy(dialog = dialog, dialogShiftId = shiftId)

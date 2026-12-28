@@ -103,27 +103,34 @@ internal fun ReminderScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(shift.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (shift.startTime == null || shift.endTime == null) {
+                        Text(
+                            "此班次未设置上下班时间，无法设置上班或下班提醒。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text("上班提醒")
                             Text("按班次开始时间触发", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = config.startEnabled, onCheckedChange = { saveConfig(shift.id, config.copy(startEnabled = it)) })
+                        Switch(checked = config.startEnabled, enabled = shift.startTime != null && shift.endTime != null, onCheckedChange = { saveConfig(shift.id, config.copy(startEnabled = it)) })
                     }
                     config.startMinutesBefore.forEachIndexed { index, minutes ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(if (minutes == 0) "上班时提醒" else "上班前 $minutes 分钟")
                             Row {
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     editorShiftId = shift.id; editorIsStart = true; editorIndex = index; minutesText = minutes.toString()
                                 }) { Text("修改") }
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     saveConfig(shift.id, config.copy(startMinutesBefore = config.startMinutesBefore.toMutableList().also { it.removeAt(index) }))
                                 }) { Text("删除") }
                             }
                         }
                     }
-                    TextButton(onClick = {
+                    TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                         editorShiftId = shift.id; editorIsStart = true; editorIndex = -1; minutesText = ""
                     }) { Text("＋ 添加上班提醒时间") }
 
@@ -132,22 +139,22 @@ internal fun ReminderScreen(
                             Text("下班提醒")
                             Text("自动处理跨夜班次", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = config.endEnabled, onCheckedChange = { saveConfig(shift.id, config.copy(endEnabled = it)) })
+                        Switch(checked = config.endEnabled, enabled = shift.startTime != null && shift.endTime != null, onCheckedChange = { saveConfig(shift.id, config.copy(endEnabled = it)) })
                     }
                     config.endMinutesBefore.forEachIndexed { index, minutes ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(if (minutes == 0) "下班时提醒" else "下班前 $minutes 分钟")
                             Row {
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     editorShiftId = shift.id; editorIsStart = false; editorIndex = index; minutesText = minutes.toString()
                                 }) { Text("修改") }
-                                TextButton(onClick = {
+                                TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                                     saveConfig(shift.id, config.copy(endMinutesBefore = config.endMinutesBefore.toMutableList().also { it.removeAt(index) }))
                                 }) { Text("删除") }
                             }
                         }
                     }
-                    TextButton(onClick = {
+                    TextButton(enabled = shift.startTime != null && shift.endTime != null, onClick = {
                         editorShiftId = shift.id; editorIsStart = false; editorIndex = -1; minutesText = ""
                     }) { Text("＋ 添加下班提醒时间") }
 
@@ -196,7 +203,7 @@ internal fun ReminderScreen(
                 }
             },
             confirmButton = {
-                TextButton(enabled = valid, onClick = {
+                TextButton(enabled = valid && shifts.any { it.id == targetShiftId && it.startTime != null && it.endTime != null }, onClick = {
                     val minutes = minutesText.toInt()
                     val current = settings.forShift(targetShiftId)
                     if (editorIsStart) {

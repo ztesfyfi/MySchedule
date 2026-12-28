@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
 
 /**
  * Version-tolerant codec for per-shift reminder settings.
@@ -30,19 +31,34 @@ internal object ReminderConfigCodec {
 
     fun decode(payload: String?): Map<String, ShiftReminderConfig> {
         if (payload.isNullOrBlank()) return emptyMap()
+        val decoded = runCatching { json.decodeFromString<Map<String, Payload>>(payload) }.getOrNull()
+        if (decoded != null) return decoded.mapValues { (_, item) -> item.toConfig() }
+
+        // Recover valid shift entries independently when one legacy entry is malformed.
         return runCatching {
-            json.decodeFromString<Map<String, Payload>>(payload).mapValues { (_, item) ->
-                ShiftReminderConfig(
-                    startEnabled = item.startEnabled,
-                    endEnabled = item.endEnabled,
-                    startMinutesBefore = item.startMinutesBefore,
-                    endMinutesBefore = item.endMinutesBefore,
-                    soundEnabled = item.soundEnabled,
-                    vibrationEnabled = item.vibrationEnabled
-                ).normalized()
+            val root = JSONObject(payload)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val shiftId = keys.next()
+                    val item = root.optJSONObject(shiftId) ?: continue
+                    val config = runCatching {
+                        json.decodeFromString<Payload>(item.toString()).toConfig()
+                    }.getOrNull() ?: continue
+                    put(shiftId, config)
+                }
             }
         }.getOrDefault(emptyMap())
     }
+
+    private fun Payload.toConfig(): ShiftReminderConfig = ShiftReminderConfig(
+        startEnabled = startEnabled,
+        endEnabled = endEnabled,
+        startMinutesBefore = startMinutesBefore,
+        endMinutesBefore = endMinutesBefore,
+        soundEnabled = soundEnabled,
+        vibrationEnabled = vibrationEnabled
+    ).normalized()
 
     fun encode(configs: Map<String, ShiftReminderConfig>): String =
         json.encodeToString(configs.mapValues { (_, config) ->

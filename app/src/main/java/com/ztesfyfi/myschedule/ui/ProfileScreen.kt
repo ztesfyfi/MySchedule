@@ -87,7 +87,7 @@ internal fun ProfileScreen(
     Text("显示设置", style = MaterialTheme.typography.titleMedium)
     FontSizeSetting("公历日期字体", dateFontSize, 12f, 28f, onDateFontSize)
     FontSizeSetting("农历字体", lunarFontSize, 8f, 18f, onLunarFontSize)
-    FontSizeSetting("班次字体", shiftFontSize, 8f, 22f, onShiftFontSize)
+    FontSizeSetting("班次字体", shiftFontSize, 8f, 18f, onShiftFontSize)
     Text("主题模式", style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
@@ -103,7 +103,7 @@ internal fun ProfileScreen(
     }
     Text("我的排班 · ${BuildConfig.VERSION_NAME}\n排班数据保存在本机，无需注册账号。", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text("数据备份", style = MaterialTheme.typography.titleMedium)
-    Text("导出包含班次、循环、起点、持续天数和单日调整。恢复备份会替换当前数据。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("导出包含班次、循环、起点、持续天数、单日调整，以及每个班次的上班/下班提醒时间、声音和震动偏好。恢复备份会替换当前排班与班次提醒配置。", color = MaterialTheme.colorScheme.onSurfaceVariant)
     androidx.compose.material3.Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("导出 JSON 备份") }
     androidx.compose.material3.OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("从备份恢复") }
     Text("农历数据：内置本年度至两年后；显示月份会按需与香港天文台同步，成功同步后 30 天内不重复请求。离线时使用最近缓存。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
