@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,9 +59,13 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
         if (raw <= 0) raw + 1440 else raw
     } else null
 
-    fun updateTime(hour: Int, minute: Int) {
-        val value = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
-        if (editingTime == "start") start = value else end = value
+    fun updateStartTime(hour: Int, minute: Int) {
+        start = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+        error = ""
+    }
+
+    fun updateEndTime(hour: Int, minute: Int) {
+        end = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
         error = ""
     }
 
@@ -104,17 +109,21 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Row(
-                    Modifier.fillMaxWidth().height(148.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                key(editingTime) {
+                    Row(
+                        Modifier.fillMaxWidth().height(148.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     NumberWheelPicker(
                         value = pickerTime.hour,
                         range = 0..23,
                         description = "小时",
                         modifier = Modifier.weight(1f),
-                        onValueChange = { updateTime(it, pickerTime.minute) }
+                        onValueChange = {
+                            if (editingTime == "start") updateStartTime(it, pickerTime.minute)
+                            else updateEndTime(it, pickerTime.minute)
+                        }
                     )
                     Text(":", style = MaterialTheme.typography.headlineMedium)
                     NumberWheelPicker(
@@ -122,8 +131,12 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                         range = 0..59,
                         description = "分钟",
                         modifier = Modifier.weight(1f),
-                        onValueChange = { updateTime(pickerTime.hour, it) }
+                        onValueChange = {
+                            if (editingTime == "start") updateStartTime(pickerTime.hour, it)
+                            else updateEndTime(pickerTime.hour, it)
+                        }
                     )
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { start = ""; end = ""; error = "" }) { Text("清除时间") }
