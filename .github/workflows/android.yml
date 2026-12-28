@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           test -n "$VERSION_NAME"
           TAG="v${VERSION_NAME}"
-          gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
+          gh release create "$TAG" "$APK" \
             --title "我的排班 ${VERSION_NAME}（Build ${GITHUB_RUN_NUMBER}）" \
             --notes "Android 正式签名 APK。版本：${VERSION_NAME}；构建编号：${GITHUB_RUN_NUMBER}。"
           RELEASES_JSON=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq 'add')
