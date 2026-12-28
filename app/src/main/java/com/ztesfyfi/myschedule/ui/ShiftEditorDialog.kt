@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,6 +68,11 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
         error = ""
     }
 
+    fun updateSelectedTime(hour: Int, minute: Int) {
+        if (editingTime == "start") updateStartTime(hour, minute)
+        else updateEndTime(hour, minute)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (shift == null) "新增班次" else "编辑班次") },
@@ -109,46 +113,26 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
-                key(editingTime) {
-                    Row(
-                        Modifier.fillMaxWidth().height(148.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (editingTime == "start") {
-                            NumberWheelPicker(
-                                value = pickerTime.hour,
-                                range = 0..23,
-                                description = "开始时间小时",
-                                modifier = Modifier.weight(1f),
-                                onValueChange = { updateStartTime(it, pickerTime.minute) }
-                            )
-                            Text(":", style = MaterialTheme.typography.headlineMedium)
-                            NumberWheelPicker(
-                                value = pickerTime.minute,
-                                range = 0..59,
-                                description = "开始时间分钟",
-                                modifier = Modifier.weight(1f),
-                                onValueChange = { updateStartTime(pickerTime.hour, it) }
-                            )
-                        } else {
-                            NumberWheelPicker(
-                                value = pickerTime.hour,
-                                range = 0..23,
-                                description = "结束时间小时",
-                                modifier = Modifier.weight(1f),
-                                onValueChange = { updateEndTime(it, pickerTime.minute) }
-                            )
-                            Text(":", style = MaterialTheme.typography.headlineMedium)
-                            NumberWheelPicker(
-                                value = pickerTime.minute,
-                                range = 0..59,
-                                description = "结束时间分钟",
-                                modifier = Modifier.weight(1f),
-                                onValueChange = { updateEndTime(pickerTime.hour, it) }
-                            )
-                        }
-                    }
+                Row(
+                    Modifier.fillMaxWidth().height(148.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NumberWheelPicker(
+                        value = pickerTime.hour,
+                        range = 0..23,
+                        description = "班次时间小时",
+                        modifier = Modifier.weight(1f),
+                        onValueChange = { updateSelectedTime(it, pickerTime.minute) }
+                    )
+                    Text(":", style = MaterialTheme.typography.headlineMedium)
+                    NumberWheelPicker(
+                        value = pickerTime.minute,
+                        range = 0..59,
+                        description = "班次时间分钟",
+                        modifier = Modifier.weight(1f),
+                        onValueChange = { updateSelectedTime(pickerTime.hour, it) }
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { start = ""; end = ""; error = "" }) { Text("清除时间") }
