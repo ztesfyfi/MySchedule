@@ -123,3 +123,5 @@ jobs:
               echo "删除超出保留数量的正式 Release：$old_tag"
               gh release delete "$old_tag" --yes --cleanup-tag
             done
+
+# Release trigger: signed APK is built only after the verify job succeeds.
