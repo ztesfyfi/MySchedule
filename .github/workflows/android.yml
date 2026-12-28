@@ -86,10 +86,13 @@ jobs:
           python3 tools/generate_solar_terms.py --start-year "$YEAR" --years 3
       - name: Build signed release APK
         run: ./gradlew assembleRelease -PbuildNumber="$GITHUB_RUN_NUMBER" -PversionMinor="$VERSION_MINOR" --no-daemon
-      - name: Verify release APK signature and lunar data
+      - name: Rename and verify versioned release APK
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
+          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+          APK="app/build/outputs/apk/release/MySchedule${VERSION_NAME}.apk"
+          test -s "$SOURCE_APK"
+          mv "$SOURCE_APK" "$APK"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -q 'assets/lunar_months.txt'
