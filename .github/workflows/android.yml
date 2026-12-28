@@ -92,6 +92,7 @@ jobs:
           set -euo pipefail
           SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
           APK="app/build/outputs/apk/release/MySchedule${VERSION_NAME}.apk"
+          echo "APK=$APK" >> "$GITHUB_ENV"
           test -s "$SOURCE_APK"
           mv "$SOURCE_APK" "$APK"
           test -s "$APK"
