@@ -59,19 +59,10 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
         if (raw <= 0) raw + 1440 else raw
     } else null
 
-    fun updateStartTime(hour: Int, minute: Int) {
-        start = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
-        error = ""
-    }
-
-    fun updateEndTime(hour: Int, minute: Int) {
-        end = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
-        error = ""
-    }
-
     fun updateSelectedTime(hour: Int, minute: Int) {
-        if (editingTime == "start") updateStartTime(hour, minute)
-        else updateEndTime(hour, minute)
+        val value = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+        if (editingTime == "start") start = value else end = value
+        error = ""
     }
 
     AlertDialog(
@@ -90,24 +81,39 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     supportingText = { Text("1–20 个字符，不能包含逗号或换行") }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = start,
-                        onValueChange = {},
-                        readOnly = true,
-                        modifier = Modifier.weight(1f).clickable { editingTime = "start" },
-                        label = { Text("开始时间") },
-                        placeholder = { Text("点击选择") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = end,
-                        onValueChange = {},
-                        readOnly = true,
-                        modifier = Modifier.weight(1f).clickable { editingTime = "end" },
-                        label = { Text("结束时间") },
-                        placeholder = { Text("点击选择") },
-                        singleLine = true
-                    )
+                    Box(Modifier.weight(1f).clickable { editingTime = "start" }) {
+                        OutlinedTextField(
+                            value = start,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = false,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("开始时间") },
+                            placeholder = { Text("点击选择") },
+                            singleLine = true
+                        )
+                    }
+                    Box(Modifier.weight(1f).clickable {
+                        editingTime = "end"
+                        if (end.isBlank()) {
+                            end = start.ifBlank { "15:00" }.let { value ->
+                                runCatching { LocalTime.parse(value).plusHours(8) }
+                                    .getOrElse { LocalTime.of(15, 0) }
+                                    .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+                            }
+                        }
+                    }) {
+                        OutlinedTextField(
+                            value = end,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = false,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("结束时间") },
+                            placeholder = { Text("点击选择") },
+                            singleLine = true
+                        )
+                    }
                 }
                 Text(
                     if (editingTime == "start") "滑动选择开始时间" else "滑动选择结束时间",
@@ -203,7 +209,7 @@ private fun NumberWheelPicker(
     modifier: Modifier = Modifier,
     onValueChange: (Int) -> Unit
 ) {
-    val latestOnValueChange = rememberUpdatedState(onValueChange)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
     AndroidView(
         modifier = modifier.height(148.dp),
         factory = { context ->
@@ -223,7 +229,7 @@ private fun NumberWheelPicker(
             val safeValue = value.coerceIn(range)
             if (picker.value != safeValue) picker.value = safeValue
             picker.setOnValueChangedListener { _, _, newValue ->
-                latestOnValueChange.value(newValue)
+                latestOnValueChange(newValue)
             }
         }
     )
