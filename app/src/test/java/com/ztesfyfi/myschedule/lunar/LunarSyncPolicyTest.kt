@@ -10,12 +10,15 @@ import org.junit.Test
 class LunarSyncPolicyTest {
     private val now = LocalDate.of(2026, 12, 11)
 
-    @Test fun `supported range is current year through two years later`() {
-        val range = LunarSyncPolicy.supportedMonths(now)
-        assertEquals(YearMonth.of(2026, 1), range.start)
-        assertEquals(YearMonth.of(2028, 12), range.endInclusive)
-        assertTrue(LunarSyncPolicy.isSupported(YearMonth.of(2028, 12), now))
-        assertFalse(LunarSyncPolicy.isSupported(YearMonth.of(2029, 1), now))
+    @Test fun `supported range covers complete verified lunar history`() {
+        val range = LunarSyncPolicy.supportedMonths()
+        assertEquals(YearMonth.of(1901, 1), range.start)
+        assertEquals(YearMonth.of(2100, 12), range.endInclusive)
+        assertTrue(LunarSyncPolicy.isSupported(YearMonth.of(2029, 1)))
+        assertTrue(LunarSyncPolicy.isSupported(YearMonth.of(2050, 6)))
+        assertTrue(LunarSyncPolicy.isSupported(YearMonth.of(2100, 12)))
+        assertFalse(LunarSyncPolicy.isSupported(YearMonth.of(1900, 12)))
+        assertFalse(LunarSyncPolicy.isSupported(YearMonth.of(2101, 1)))
     }
 
     @Test fun `successful sync is fresh for thirty days`() {
