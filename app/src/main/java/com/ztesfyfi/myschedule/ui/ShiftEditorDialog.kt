@@ -58,7 +58,7 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
     val pickerTime = selectedTime ?: LocalTime.of(7, 0)
     val duration = if (parsedStart != null && parsedEnd != null) {
         val raw = Duration.between(parsedStart, parsedEnd).toMinutes()
-        if (raw <= 0) raw + 1440 else raw
+        if (raw < 0) raw + 1440 else raw
     } else null
 
     fun updateSelectedTime(hour: Int, minute: Int) {
@@ -159,8 +159,10 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                         Text("不设置时间：此班次不参与工时统计。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     start.isBlank() || end.isBlank() ->
                         Text("开始和结束时间必须同时设置。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    parsedStart != null && parsedEnd != null && parsedStart == parsedEnd ->
+                        Text("起止不能相同。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     parsedStart != null && parsedEnd != null && duration != null -> {
-                        val overnight = parsedEnd <= parsedStart
+                        val overnight = parsedEnd < parsedStart
                         val hours = duration / 60
                         val minutes = duration % 60
                         Text(
