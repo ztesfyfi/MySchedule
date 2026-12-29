@@ -125,3 +125,5 @@ jobs:
             done
 
 # Release trigger: signed APK is built only after the verify job succeeds.
+
+# Rebuild the signed APK after expanding bundled lunar display coverage.
