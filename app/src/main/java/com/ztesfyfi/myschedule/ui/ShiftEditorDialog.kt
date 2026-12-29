@@ -2,6 +2,7 @@ package com.ztesfyfi.myschedule.ui
 
 import android.widget.NumberPicker
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -81,7 +83,11 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     supportingText = { Text("1–20 个字符，不能包含逗号或换行") }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f).clickable { editingTime = "start" }) {
+                    Box(
+                        Modifier.weight(1f)
+                            .border(2.dp, if (editingTime == "start") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                            .clickable { editingTime = "start" }
+                    ) {
                         OutlinedTextField(
                             value = start,
                             onValueChange = {},
@@ -93,7 +99,10 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                             singleLine = true
                         )
                     }
-                    Box(Modifier.weight(1f).clickable {
+                    Box(
+                        Modifier.weight(1f)
+                            .border(2.dp, if (editingTime == "end") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                            .clickable {
                         editingTime = "end"
                         if (end.isBlank()) {
                             end = start.ifBlank { "15:00" }.let { value ->
@@ -102,7 +111,8 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                                     .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
                             }
                         }
-                    }) {
+                    })
+                    ) {
                         OutlinedTextField(
                             value = end,
                             onValueChange = {},
@@ -193,6 +203,7 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     clean.isBlank() || clean.length > 20 || ',' in clean || '\n' in clean -> error = "请输入有效班次名称"
                     (start.isBlank() != end.isBlank()) -> error = "开始和结束时间必须同时设置"
                     start.isNotBlank() && (parsedStart == null || parsedEnd == null) -> error = "请选择有效的开始和结束时间"
+                    start.isNotBlank() && parsedStart == parsedEnd -> error = "起止不能相同"
                     else -> onSave(Shift(shift?.id ?: "", clean, start, end, color))
                 }
             }) { Text("保存") }
