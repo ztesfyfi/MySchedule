@@ -111,7 +111,6 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                                     .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
                             }
                         }
-                    })
                     ) {
                         OutlinedTextField(
                             value = end,
