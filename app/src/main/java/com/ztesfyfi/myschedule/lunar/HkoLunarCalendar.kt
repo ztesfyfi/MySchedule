@@ -59,10 +59,12 @@ object LunarSyncPolicy {
     const val SYNC_INTERVAL_DAYS = 30L
     private val labelPattern = Regex("[\\u4e00-\\u9fff]{1,3}")
 
-    fun supportedMonths(now: LocalDate = LocalDate.now()): ClosedRange<YearMonth> =
-        YearMonth.of(now.year, 1)..YearMonth.of(now.year + 2, 12)
+    // The bundled month index is verified for the complete 1901–2100 range.
+    // Do not cap display or cache access to the current year + two years.
+    fun supportedMonths(): ClosedRange<YearMonth> =
+        YearMonth.of(1901, 1)..YearMonth.of(2100, 12)
 
-    fun isSupported(month: YearMonth, now: LocalDate = LocalDate.now()): Boolean = month in supportedMonths(now)
+    fun isSupported(month: YearMonth): Boolean = month in supportedMonths()
 
     fun normalize(value: String): String? {
         val normalized = value.trim().replace("閏", "闰").replace("臘", "腊")
