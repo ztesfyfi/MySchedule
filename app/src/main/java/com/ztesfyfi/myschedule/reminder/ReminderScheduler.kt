@@ -201,7 +201,9 @@ object ReminderScheduler {
         // creating new alarms. If the process dies mid-scheduling, the next run can
         // safely recreate every desired alarm and still knows which stale alarms to cancel.
         (oldKeys - newKeys).forEach { cancelAlarm(context, it) }
-        prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).commit()
+        check(prefs.edit().putStringSet(SCHEDULED_KEYS, newKeys).commit()) {
+            "无法持久化后台提醒计划记录，已停止发布新闹钟以避免产生无法追踪的提醒"
+        }
 
         plans.forEach { plan ->
             val pending = pendingIntent(context, plan, PendingIntent.FLAG_UPDATE_CURRENT)
@@ -255,7 +257,9 @@ object ReminderScheduler {
     private fun cancelExactAlarms(context: Context) {
         val prefs = context.getSharedPreferences(ALARM_PREFS, Context.MODE_PRIVATE)
         prefs.getStringSet(SCHEDULED_KEYS, emptySet()).orEmpty().toList().forEach { cancelAlarm(context, it) }
-        prefs.edit().remove(SCHEDULED_KEYS).apply()
+        check(prefs.edit().remove(SCHEDULED_KEYS).commit()) {
+            "后台提醒已尝试取消，但计划记录未能清理；下次同步将安全重试"
+        }
     }
 
     private suspend fun enqueueFallback(context: Context, policy: ExistingWorkPolicy) {
