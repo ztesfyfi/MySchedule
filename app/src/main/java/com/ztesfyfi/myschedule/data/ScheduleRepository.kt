@@ -74,6 +74,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             if (!legacy.contains("shifts") && !legacy.contains("cycle")) {
                 prefs[schemaKey] = CURRENT_SCHEMA
                 prefs[payloadKey] = encode(ScheduleData())
+                migratedLegacyPreferences = true
                 return@edit
             }
             val oldNames = legacy.getString("shifts", "休息,早班,中班,夜班,出夜")
