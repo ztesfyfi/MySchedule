@@ -13,6 +13,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -604,8 +605,20 @@ class ShiftReminderReceiver : BroadcastReceiver() {
                 val shiftId = intent.getStringExtra("shift_id") ?: return@launch
                 val eventType = intent.getStringExtra("event_type") ?: return@launch
                 val minutes = intent.getIntExtra("minutes_before", -1)
-                ReminderScheduler.deliverReminder(context, date, shiftId, eventType, minutes)
-                ReminderScheduler.scheduleNext(context)
+                try {
+                    ReminderScheduler.deliverReminder(context, date, shiftId, eventType, minutes)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Log.e("MyScheduleReminder", "提醒送达失败：$date/$shiftId/$eventType", failure)
+                }
+                try {
+                    ReminderScheduler.scheduleNext(context)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Log.e("MyScheduleReminder", "提醒送达后重新安排下一条提醒失败", failure)
+                }
             } finally {
                 pending.finish()
             }
@@ -628,6 +641,10 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 ReminderScheduler.scheduleNext(context)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                Log.e("MyScheduleReminder", "系统事件触发提醒重新同步失败", failure)
             } finally {
                 pending.finish()
             }
