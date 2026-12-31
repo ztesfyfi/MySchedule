@@ -4,13 +4,11 @@ import android.content.Context
 import com.ztesfyfi.myschedule.reminder.ReminderScheduler
 import com.ztesfyfi.myschedule.widget.ScheduleWidgetUpdater
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import java.io.IOException
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -59,7 +57,11 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
 
     private suspend fun migrateLegacyIfNeeded() {
         dataStore.edit { prefs ->
-            if ((prefs[schemaKey] ?: 0) >= CURRENT_SCHEMA) return@edit
+            val storedSchema = prefs[schemaKey] ?: 0
+            if (storedSchema >= CURRENT_SCHEMA) return@edit
+            if (prefs[payloadKey] != null) {
+                error("排班数据版本与内容不匹配，已停止迁移以保护原数据")
+            }
             val legacy = context.getSharedPreferences("myschedule", Context.MODE_PRIVATE)
             if (!legacy.contains("shifts") && !legacy.contains("cycle")) {
                 prefs[schemaKey] = CURRENT_SCHEMA
