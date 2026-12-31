@@ -6,6 +6,7 @@ import com.ztesfyfi.myschedule.data.ScheduleData
 import com.ztesfyfi.myschedule.data.DisplaySettings
 import com.ztesfyfi.myschedule.data.DisplaySettingsRepository
 import com.ztesfyfi.myschedule.data.ReminderRepository
+import com.ztesfyfi.myschedule.data.ReminderSyncException
 import com.ztesfyfi.myschedule.data.ReminderSettings
 import com.ztesfyfi.myschedule.data.ShiftReminderConfig
 import com.ztesfyfi.myschedule.data.ScheduleRepository
@@ -188,9 +189,13 @@ class ScheduleViewModel @Inject constructor(
             localState.value = localState.value.copy(message = "提醒设置已保存")
         } catch (failure: CancellationException) {
             throw failure
+        } catch (failure: ReminderSyncException) {
+            localState.value = localState.value.copy(
+                message = failure.message ?: "提醒设置已保存，但后台提醒同步失败"
+            )
         } catch (failure: Exception) {
             localState.value = localState.value.copy(
-                message = "提醒设置已保存，但后台提醒同步失败：${failure.message ?: "请稍后重试"}"
+                message = "提醒设置保存失败：${failure.message ?: "请稍后重试"}"
             )
         }
     }
