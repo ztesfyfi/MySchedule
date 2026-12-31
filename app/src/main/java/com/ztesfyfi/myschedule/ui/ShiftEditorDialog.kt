@@ -2,6 +2,7 @@ package com.ztesfyfi.myschedule.ui
 
 import android.widget.NumberPicker
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -165,20 +168,36 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     else -> Text("时间无效，请重新选择。", color = MaterialTheme.colorScheme.error)
                 }
                 Text("选择颜色（128 色，覆盖赤橙黄绿青蓝紫）", fontWeight = FontWeight.SemiBold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    palette.forEach { candidate ->
-                        Box(Modifier.size(28.dp).padding(1.dp)) {
+                Text(
+                    "当前颜色：#${color.toString(16).takeLast(6).uppercase(Locale.ROOT)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    palette.forEachIndexed { index, candidate ->
+                        val selectedColor = Color(candidate.toInt())
+                        val selected = color == candidate
+                        Box(
+                            Modifier.size(40.dp)
+                                .semantics { contentDescription = "第${index + 1}种颜色" }
+                                .clickable(onClickLabel = "选择第${index + 1}种颜色") { color = candidate },
+                            contentAlignment = Alignment.Center
+                        ) {
                             Box(
-                                Modifier.size(26.dp)
-                                    .background(Color(candidate.toInt()), CircleShape)
-                                    .clickable { color = candidate }
+                                Modifier.size(24.dp)
+                                    .background(selectedColor, CircleShape)
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape
+                                    )
                             ) {
-                                if (color == candidate) {
+                                if (selected) {
                                     androidx.compose.material3.Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "已选颜色",
-                                        modifier = Modifier.align(Alignment.Center).size(15.dp),
-                                        tint = shiftContentColor(Color(candidate.toInt()))
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.align(Alignment.Center).size(14.dp),
+                                        tint = shiftContentColor(selectedColor)
                                     )
                                 }
                             }
