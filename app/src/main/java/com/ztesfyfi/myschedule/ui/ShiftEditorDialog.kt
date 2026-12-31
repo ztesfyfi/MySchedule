@@ -54,9 +54,9 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
     val parsedEnd = runCatching { LocalTime.parse(end) }.getOrNull()
     val selectedTime = if (editingTime == "start") parsedStart else parsedEnd
     val pickerTime = selectedTime ?: LocalTime.of(7, 0)
-    val duration = if (parsedStart != null && parsedEnd != null) {
+    val duration = if (parsedStart != null && parsedEnd != null && parsedStart != parsedEnd) {
         val raw = Duration.between(parsedStart, parsedEnd).toMinutes()
-        if (raw <= 0) raw + 1440 else raw
+        if (raw < 0) raw + 1440 else raw
     } else null
 
     fun updateSelectedTime(hour: Int, minute: Int) {
@@ -149,8 +149,10 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                         Text("不设置时间：此班次不参与工时统计。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     start.isBlank() || end.isBlank() ->
                         Text("开始和结束时间必须同时设置。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    parsedStart != null && parsedEnd != null && parsedStart == parsedEnd ->
+                        Text("开始和结束时间不能相同。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     parsedStart != null && parsedEnd != null && duration != null -> {
-                        val overnight = parsedEnd <= parsedStart
+                        val overnight = parsedEnd < parsedStart
                         val hours = duration / 60
                         val minutes = duration % 60
                         Text(
@@ -193,6 +195,7 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     clean.isBlank() || clean.length > 20 || ',' in clean || '\n' in clean -> error = "请输入有效班次名称"
                     (start.isBlank() != end.isBlank()) -> error = "开始和结束时间必须同时设置"
                     start.isNotBlank() && (parsedStart == null || parsedEnd == null) -> error = "请选择有效的开始和结束时间"
+                    parsedStart != null && parsedEnd != null && parsedStart == parsedEnd -> error = "开始和结束时间不能相同，请调整其中一个时间"
                     else -> onSave(Shift(shift?.id ?: "", clean, start, end, color))
                 }
             }) { Text("保存") }
