@@ -32,6 +32,7 @@ import com.ztesfyfi.myschedule.data.ShiftReminderConfig
 import com.ztesfyfi.myschedule.data.ScheduleCalculator
 import com.ztesfyfi.myschedule.data.ScheduleCodec
 import com.ztesfyfi.myschedule.data.ScheduleData
+import com.ztesfyfi.myschedule.data.CURRENT_SCHEDULE_SCHEMA
 import com.ztesfyfi.myschedule.data.reminderDataStore
 import com.ztesfyfi.myschedule.data.scheduleDataStore
 import java.time.Duration
@@ -469,10 +470,10 @@ object ReminderScheduler {
         val schema = values[intPreferencesKey("schema_version")]
         val payload = values[stringPreferencesKey("schedule_json")]
         if ((schema == null || schema == 0) && payload == null) return null
-        check(schema == 2) {
+        check(schema == CURRENT_SCHEDULE_SCHEMA) {
             "排班数据版本异常（${schema?.toString() ?: "缺失"}），提醒调度已停止以保护原数据"
         }
-        val storedPayload = requireNotNull(payload?.takeIf(String::isNotBlank)) {
+        val storedPayload = requireNotNull(payload?.takeIf { it.isNotBlank() }) {
             "排班数据内容缺失，提醒调度已停止以保护原数据"
         }
         return ScheduleCodec.decode(storedPayload)
