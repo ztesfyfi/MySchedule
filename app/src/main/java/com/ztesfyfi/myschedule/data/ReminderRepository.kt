@@ -82,7 +82,7 @@ class ReminderRepository @Inject constructor(
     suspend fun retainShiftIds(validShiftIds: Set<String>) {
         context.reminderDataStore.edit { values ->
             val current = ReminderConfigCodec.decode(values[SHIFT_CONFIGS])
-            val retained = current.filterKeys { it in validShiftIds && it.isNotBlank() }
+            val retained = ShiftDeletionPolicy.retainReminderConfigs(current, validShiftIds)
             if (retained != current) values[SHIFT_CONFIGS] = ReminderConfigCodec.encode(retained)
         }
         ReminderScheduler.scheduleNext(context)
