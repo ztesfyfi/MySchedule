@@ -18,6 +18,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -70,9 +71,31 @@ class ScheduleViewModel @Inject constructor(
     fun saveShift(shift: Shift, originalId: String?) = action { repository.saveShift(shift, originalId) }
     fun deleteShift(id: String, replacementId: String) {
         viewModelScope.launch {
+            val oldSchedule = repository.data.first()
+            val oldReminders = reminderRepository.settings.first()
             runCatching {
                 val updated = repository.deleteShift(id, replacementId)
-                reminderRepository.retainShiftIds(updated.shifts.map { it.id }.toSet())
+                try {
+                    reminderRepository.retainShiftIds(updated.shifts.map { it.id }.toSet())
+                } catch (failure: Throwable) {
+                    val rollbackErrors = mutableListOf<Throwable>()
+                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure(rollbackErrors::add)
+                    runCatching {
+                        reminderRepository.replaceAll(
+                            oldReminders.byShift,
+                            oldSchedule.shifts.map { it.id }.toSet(),
+                            oldReminders.legacyEnabled,
+                            oldReminders.legacyMinutesBefore
+                        )
+                    }.onFailure(rollbackErrors::add)
+                    if (rollbackErrors.isNotEmpty()) {
+                        throw IllegalStateException(
+                            "提醒清理失败，且数据回滚未完全成功；请立即导出备份并检查提醒设置",
+                            failure
+                        ).also { error -> rollbackErrors.forEach(error::addSuppressed) }
+                    }
+                    throw IllegalStateException("提醒清理失败，已恢复原班次和提醒配置", failure)
+                }
             }.onSuccess {
                 localState.value = localState.value.copy(message = "班次已删除，相关提醒配置已清理")
             }.onFailure {
@@ -90,9 +113,35 @@ class ScheduleViewModel @Inject constructor(
 
     fun importBackup(json: String) {
         viewModelScope.launch {
+            val oldSchedule = repository.data.first()
+            val oldReminders = reminderRepository.settings.first()
             runCatching {
                 val imported = repository.importBackup(json)
-                reminderRepository.replaceAll(imported.reminders, imported.schedule.shifts.map { it.id }.toSet())
+                try {
+                    repository.replaceSchedule(imported.schedule)
+                    reminderRepository.replaceAll(
+                        imported.reminders,
+                        imported.schedule.shifts.map { it.id }.toSet()
+                    )
+                } catch (failure: Throwable) {
+                    val rollbackErrors = mutableListOf<Throwable>()
+                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure(rollbackErrors::add)
+                    runCatching {
+                        reminderRepository.replaceAll(
+                            oldReminders.byShift,
+                            oldSchedule.shifts.map { it.id }.toSet(),
+                            oldReminders.legacyEnabled,
+                            oldReminders.legacyMinutesBefore
+                        )
+                    }.onFailure(rollbackErrors::add)
+                    if (rollbackErrors.isNotEmpty()) {
+                        throw IllegalStateException(
+                            "备份导入失败，且数据回滚未完全成功；请立即导出当前数据并检查班次及提醒",
+                            failure
+                        ).also { error -> rollbackErrors.forEach(error::addSuppressed) }
+                    }
+                    throw IllegalStateException("备份导入失败，已恢复原排班和提醒配置", failure)
+                }
             }.onSuccess {
                 localState.value = localState.value.copy(message = "备份恢复成功（含班次提醒配置）")
             }.onFailure {
