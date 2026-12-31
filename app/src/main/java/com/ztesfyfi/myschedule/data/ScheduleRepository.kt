@@ -63,6 +63,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     }
 
     private suspend fun migrateLegacyIfNeeded() {
+        var migratedLegacyPreferences = false
         dataStore.edit { prefs ->
             val storedSchema = prefs[schemaKey] ?: 0
             if (storedSchema >= CURRENT_SCHEMA) return@edit
@@ -109,6 +110,20 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
             ).validateAndGet()
             prefs[schemaKey] = CURRENT_SCHEMA
             prefs[payloadKey] = encode(migrated)
+            migratedLegacyPreferences = true
+        }
+        // Remove only the legacy keys after DataStore has committed the migrated payload.
+        // If this cleanup fails, schema_version prevents a second migration and the
+        // remaining SharedPreferences values are harmless stale copies.
+        if (migratedLegacyPreferences) {
+            context.getSharedPreferences("myschedule", Context.MODE_PRIVATE).edit()
+                .remove("shifts")
+                .remove("cycle")
+                .remove("shiftColors")
+                .remove("overrides")
+                .remove("anchor")
+                .remove("cycleDaysLimit")
+                .commit()
         }
     }
 
