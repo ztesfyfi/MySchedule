@@ -126,17 +126,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(shifts = current.shifts + shift.copy(id = UUID.randomUUID().toString()))
     }
 
-    suspend fun deleteShift(id: String, replacementId: String): ScheduleData = transform(rescheduleReminders = false) { current ->
-        if (current.shifts.size <= 1) error("至少保留一个班次")
-        if (id !in current.shifts.map { it.id } || replacementId !in current.shifts.map { it.id } || id == replacementId) {
-            error("请选择有效的替代班次")
+    suspend fun deleteShift(id: String, replacementId: String): ScheduleData =
+        transform(rescheduleReminders = false) { current ->
+            ShiftDeletionPolicy.apply(current, id, replacementId)
         }
-        current.copy(
-            shifts = current.shifts.filterNot { it.id == id },
-            cycle = current.cycle.map { if (it == id) replacementId else it },
-            overrides = current.overrides.mapValues { if (it.value == id) replacementId else it.value }
-        )
-    }
 
     suspend fun saveCycle(cycle: List<String>, durationDays: Int, newAnchor: LocalDate?): ScheduleData = transform { current ->
         if (cycle.isEmpty()) error("循环班表不能为空")
