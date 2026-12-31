@@ -28,6 +28,10 @@ data class ShiftReminderConfig(
     )
 }
 
+class ReminderSyncException(cause: Throwable) : IllegalStateException(
+    "提醒设置已保存，但后台提醒同步失败：${cause.message ?: "请稍后重试"}", cause
+)
+
 data class ReminderSettings(
     val byShift: Map<String, ShiftReminderConfig> = emptyMap(),
     val legacyEnabled: Boolean = false,
@@ -60,7 +64,13 @@ class ReminderRepository @Inject constructor(
             current[shiftId] = config.normalized()
             values[SHIFT_CONFIGS] = ReminderConfigCodec.encode(current)
         }
-        ReminderScheduler.scheduleNext(context)
+        try {
+            ReminderScheduler.scheduleNext(context)
+        } catch (failure: kotlinx.coroutines.CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw ReminderSyncException(failure)
+        }
     }
 
     suspend fun replaceAll(
