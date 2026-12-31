@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -182,15 +183,16 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun saveReminder(shiftId: String, config: ShiftReminderConfig) = viewModelScope.launch {
-        runCatching { reminderRepository.save(shiftId, config) }
-            .onSuccess {
-                localState.value = localState.value.copy(message = "提醒设置已保存")
-            }
-            .onFailure {
-                localState.value = localState.value.copy(
-                    message = "提醒设置已保存，但后台提醒同步失败：${it.message ?: "请稍后重试"}"
-                )
-            }
+        try {
+            reminderRepository.save(shiftId, config)
+            localState.value = localState.value.copy(message = "提醒设置已保存")
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            localState.value = localState.value.copy(
+                message = "提醒设置已保存，但后台提醒同步失败：${failure.message ?: "请稍后重试"}"
+            )
+        }
     }
 
     fun setDateFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setDateFontSize(value) }
