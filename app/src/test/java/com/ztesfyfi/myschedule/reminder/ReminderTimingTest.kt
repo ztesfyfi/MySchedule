@@ -137,4 +137,20 @@ class ReminderTimingTest {
             ReminderClaimPolicy.deferUntilLeaseExpires(20_000L, 20_000L, 10_000L, 300_000L)
         )
     }
+    @Test
+    fun reminderChannelsAreBoundedToFourSoundAndVibrationCombinations() {
+        val ids = setOf(
+            ReminderChannelPolicy.channelId(true, true),
+            ReminderChannelPolicy.channelId(true, false),
+            ReminderChannelPolicy.channelId(false, true),
+            ReminderChannelPolicy.channelId(false, false)
+        )
+        assertEquals(4, ids.size)
+        assertEquals(
+            ReminderChannelPolicy.channelId(true, true),
+            ReminderChannelPolicy.channelId(true, true)
+        )
+        assertEquals("排班提醒（静音）", ReminderChannelPolicy.channelName(false, false))
+    }
+
 }
