@@ -32,4 +32,31 @@ class ScheduleStatisticsTest {
         assertTrue(csv.contains("\"白班,支援\""))
         assertEquals(32, csv.trimEnd().lines().size)
     }
+    @Test
+    fun overnightShiftOnMonthEndBelongsWhollyToItsRosterStartMonth() {
+        val boundarySchedule = ScheduleData(
+            shifts = listOf(Shift("night", "夜班", "22:00", "07:00")),
+            cycle = listOf("night"),
+            anchor = LocalDate.of(2026, 12, 31),
+            durationDays = 2
+        )
+
+        assertEquals(540, ScheduleStatistics.monthlyWorkMinutes(boundarySchedule, YearMonth.of(2026, 12)))
+        assertEquals(540, ScheduleStatistics.monthlyWorkMinutes(boundarySchedule, YearMonth.of(2027, 1)))
+    }
+
+    @Test
+    fun csvEscapesQuotesAndReportsUnassignedDaysWithZeroMinutes() {
+        val custom = ScheduleData(
+            shifts = listOf(Shift("a", "夜\"班", "22:00", "07:00")),
+            cycle = listOf("a"),
+            anchor = LocalDate.of(2026, 12, 31),
+            durationDays = 1
+        )
+        val csv = ScheduleStatistics.monthlyCsv(custom, YearMonth.of(2026, 12))
+
+        assertTrue(csv.contains("\"夜\"\"班\",22:00,07:00,540"))
+        assertTrue(csv.contains("2026-12-30,未排班,,,0"))
+    }
+
 }
