@@ -155,10 +155,14 @@ internal fun CalendarScreen(
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val cellGap = 2.dp
                     val cellWidth = maxWidth / 7
-                    val responsiveDateFontSize = minOf(dateFontSize, (cellWidth.value * 0.38f).coerceAtLeast(11f).coerceAtMost(dateFontSize))
-                    val responsiveLunarFontSize = minOf(lunarFontSize, (cellWidth.value * 0.22f).coerceAtLeast(7f).coerceAtMost(lunarFontSize))
-                    val responsiveShiftFontSize = minOf(shiftFontSize, (cellWidth.value / 4.5f).coerceAtLeast(7f).coerceAtMost(shiftFontSize))
-                    val cellHeight = ((maxHeight - cellGap * 5) / 6).coerceAtLeast(28.dp)
+                    val responsiveDateFontSize = minOf(heightDateFontSize, (cellWidth.value * 0.38f).coerceAtLeast(9f))
+                    val responsiveLunarFontSize = minOf(heightLunarFontSize, (cellWidth.value * 0.22f).coerceAtLeast(6f))
+                    val responsiveShiftFontSize = minOf(heightShiftFontSize, (cellWidth.value / 4.5f).coerceAtLeast(6f))
+                    val cellHeight = ((maxHeight - cellGap * 5) / 6).coerceAtLeast(20.dp)
+                    val cellScale = (cellHeight.value / 48f).coerceIn(0.65f, 1f)
+                    val heightDateFontSize = (dateFontSize * cellScale).coerceAtLeast(9f)
+                    val heightLunarFontSize = (lunarFontSize * cellScale).coerceAtLeast(6f)
+                    val heightShiftFontSize = (shiftFontSize * cellScale).coerceAtLeast(6f)
                     LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false, verticalArrangement = Arrangement.spacedBy(cellGap), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     items(cells) { date ->
                         Box(Modifier.height(cellHeight).padding(0.5.dp)) {
@@ -169,7 +173,13 @@ internal fun CalendarScreen(
                                 val dayLabel = calendarDisplayLabel(date, lunar, lunarDates, solarTerms)
                                 Column(
                                     Modifier.fillMaxSize()
-                                        .background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
+                                        .background(
+                                            when {
+                                                date == selected -> MaterialTheme.colorScheme.primaryContainer
+                                                date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7 -> Color(0xFFFFF4F2)
+                                                else -> Color.Transparent
+                                            }, RoundedCornerShape(8.dp)
+                                        )
                                         .then(
                                             if (date == selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                                             else Modifier
