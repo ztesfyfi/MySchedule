@@ -133,7 +133,19 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         if (cycle.isEmpty()) error("循环班表不能为空")
         if (durationDays !in 1..3650) error("排班持续天数应在 1–3650 天之间")
         if (cycle.any { id -> current.shifts.none { it.id == id } }) error("循环班表包含无效班次")
-        current.copy(cycle = cycle, durationDays = durationDays, anchor = newAnchor ?: current.anchor)
+        val anchor = newAnchor ?: current.anchor
+        val endExclusive = anchor.plusDays(durationDays.toLong())
+        val retainedOverrides = current.overrides.filter { (dateText, _) ->
+            runCatching { LocalDate.parse(dateText) }.getOrNull()?.let { date ->
+                !date.isBefore(anchor) && date.isBefore(endExclusive)
+            } == true
+        }
+        current.copy(
+            cycle = cycle,
+            durationDays = durationDays,
+            anchor = anchor,
+            overrides = retainedOverrides
+        )
     }
 
     suspend fun setOverride(date: LocalDate, shiftId: String?): ScheduleData = transform { current ->
