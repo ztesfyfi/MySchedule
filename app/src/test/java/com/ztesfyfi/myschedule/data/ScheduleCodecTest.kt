@@ -83,4 +83,28 @@ class ScheduleCodecTest {
         assertEquals(mapOf("2026-12-12" to "a"), decoded.overrides)
     }
 
+    @Test fun `empty or fully invalid cycle falls back to a valid single shift`() {
+        val emptyCycle = """{"shifts":[{"id":"a","name":"自定义班次"}],"cycle":[],"anchor":"2026-12-11","durationDays":30}"""
+        val invalidCycle = """{"shifts":[{"id":"a","name":"自定义班次"}],"cycle":["deleted"],"anchor":"2026-12-11","durationDays":30}"""
+        assertEquals(listOf("a"), ScheduleCodec.decode(emptyCycle).cycle)
+        assertEquals(listOf("a"), ScheduleCodec.decode(invalidCycle).cycle)
+    }
+
+    @Test fun `malformed payload is rejected instead of becoming an empty schedule`() {
+        val error = runCatching { ScheduleCodec.decode("{not-json") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test fun `payload without valid shifts is rejected`() {
+        val payload = """{"shifts":[],"cycle":[],"anchor":"2026-12-11","durationDays":30}"""
+        val error = runCatching { ScheduleCodec.decode(payload) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test fun `invalid anchor is rejected instead of replaced with today`() {
+        val payload = """{"shifts":[{"id":"a","name":"早班"}],"cycle":["a"],"anchor":"bad-date","durationDays":30}"""
+        val error = runCatching { ScheduleCodec.decode(payload) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
 }
