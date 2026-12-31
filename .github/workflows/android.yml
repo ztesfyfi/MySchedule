@@ -96,7 +96,13 @@ jobs:
           test -s "$SOURCE_APK"
           mv "$SOURCE_APK" "$APK"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          SIGNING_REPORT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK")
+          printf '%s\n' "$SIGNING_REPORT"
+          EXPECTED_CERT_SHA256="32880afb52db18d386a15c98ad441702b1a1a5cf9d1325b7d35200a1f531ba0a"
+          if ! grep -Fq "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" <<< "$SIGNING_REPORT"; then
+            echo "::error::APK signing certificate does not match the existing production signing key; refusing to publish an incompatible update."
+            exit 1
+          fi
           unzip -l "$APK" | grep -q 'assets/lunar_months.txt'
       - name: Publish GitHub Release and keep latest 10
         env:
