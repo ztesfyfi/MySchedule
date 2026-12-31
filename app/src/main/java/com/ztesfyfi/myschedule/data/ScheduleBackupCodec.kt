@@ -1,7 +1,6 @@
 package com.ztesfyfi.myschedule.data
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -17,6 +16,10 @@ internal data class ScheduleBackupContents(
 
 /** Versioned cross-platform backup envelope. */
 internal object ScheduleBackupCodec {
+    private const val FORMAT = "myschedule"
+    private const val CURRENT_VERSION = 2
+    private const val MIN_SUPPORTED_VERSION = 1
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -36,27 +39,34 @@ internal object ScheduleBackupCodec {
             schedule.forEach { (key, value) -> put(key, value) }
             put("reminders", json.parseToJsonElement(ReminderConfigCodec.encode(reminders)))
         }
-        return json.encodeToString(BackupEnvelope("myschedule", 2, payload))
+        return json.encodeToString(BackupEnvelope(FORMAT, CURRENT_VERSION, payload))
     }
 
     fun decode(payload: String): ScheduleBackupContents {
-        val envelope = runCatching { json.decodeFromString<BackupEnvelope>(payload) }.getOrElse {
-            val root = JSONObject(payload)
-            require(root.optString("format") == "myschedule" && root.optInt("version") in 1..2) {
-                "不是有效的我的排班备份文件，或版本暂不支持"
+        val root = JSONObject(payload)
+        require(root.optString("format") == FORMAT) {
+            "不是有效的我的排班备份文件"
+        }
+        val rawVersion = root.opt("version") as? Number
+            ?: throw IllegalArgumentException("备份文件缺少有效的版本号")
+        val version = rawVersion.toInt()
+        require(rawVersion.toDouble() == version.toDouble() &&
+            version in MIN_SUPPORTED_VERSION..CURRENT_VERSION) {
+            "备份文件版本暂不支持（${rawVersion}）"
+        }
+        val data = root.optJSONObject("data")
+            ?: throw IllegalArgumentException("备份文件缺少有效的数据内容")
+
+        // v1 contains schedule data only. v2 adds per-shift reminder settings.
+        val reminders = if (version >= 2) {
+            require(!data.has("reminders") || data.opt("reminders") is JSONObject) {
+                "备份中的提醒设置格式无效"
             }
-            val data = root.getJSONObject("data")
-            val reminders = ReminderConfigCodec.decode(data.optJSONObject("reminders")?.toString())
-            data.remove("reminders")
-            return ScheduleBackupContents(ScheduleCodec.decode(data), reminders)
+            ReminderConfigCodec.decode(data.optJSONObject("reminders")?.toString())
+        } else {
+            emptyMap()
         }
-        require(envelope.format == "myschedule" && envelope.version in 1..2) {
-            "不是有效的我的排班备份文件，或版本暂不支持"
-        }
-        val reminders = ReminderConfigCodec.decode(envelope.data["reminders"]?.toString())
-        val scheduleOnly = buildJsonObject {
-            envelope.data.forEach { (key, value) -> if (key != "reminders") put(key, value) }
-        }
-        return ScheduleBackupContents(ScheduleCodec.decode(scheduleOnly.toString()), reminders)
+        data.remove("reminders")
+        return ScheduleBackupContents(ScheduleCodec.decode(data), reminders)
     }
 }
