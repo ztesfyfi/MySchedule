@@ -73,18 +73,27 @@ object ScheduleCodec {
         val decoded = runCatching { json.decodeFromString<SchedulePayload>(payload) }
             .getOrElse { error ->
                 // Transitional legacy reader: preserves compatibility with historical payloads.
-                return decodeLegacy(JSONObject(payload))
+                val legacyRoot = runCatching { JSONObject(payload) }.getOrElse {
+                throw IllegalArgumentException("排班数据格式损坏，无法读取；原始数据未被覆盖", error)
+            }
+            return runCatching { decodeLegacy(legacyRoot) }.getOrElse {
+                throw IllegalArgumentException("排班数据解码失败，原始数据未被覆盖", it)
+            }
             }
         val shifts = decoded.shifts.map { Shift(it.id, it.name, it.start, it.end, it.color) }
-        val anchorDate = runCatching { LocalDate.parse(decoded.anchor) }.getOrDefault(LocalDate.now())
+        require(shifts.isNotEmpty()) { "排班数据不包含有效班次，已停止加载以保护原数据" }
+        val anchorDate = runCatching { LocalDate.parse(decoded.anchor) }
+            .getOrElse { throw IllegalArgumentException("排班起始日期无效，已停止加载以保护原数据", it) }
         val duration = decoded.durationDays.coerceIn(1, 3650)
+        val validCycle = decoded.cycle.filter { id -> shifts.any { it.id == id } }
+        val safeCycle = validCycle.ifEmpty { listOf(shifts.first().id) }
         return ScheduleData(
             shifts = shifts,
-            cycle = decoded.cycle.filter { id -> shifts.any { it.id == id } },
+            cycle = safeCycle,
             anchor = anchorDate,
             durationDays = duration,
             overrides = validOverrides(decoded.overrides, shifts, anchorDate, duration)
-        )
+        ).also { it.validate() }
     }
 
     private fun decodeLegacy(root: JSONObject): ScheduleData {
@@ -101,14 +110,18 @@ object ScheduleCodec {
         val cycle = (0 until cycleJson.length()).map { cycleJson.getString(it) }
         val overrideObj = root.optJSONObject("overrides") ?: JSONObject()
         val overrides = overrideObj.keys().asSequence().associateWith { overrideObj.getString(it) }
-        val anchorDate = runCatching { LocalDate.parse(root.getString("anchor")) }.getOrDefault(LocalDate.now())
+        require(shifts.isNotEmpty()) { "排班数据不包含有效班次，已停止加载以保护原数据" }
+        val anchorDate = runCatching { LocalDate.parse(root.getString("anchor")) }
+            .getOrElse { throw IllegalArgumentException("排班起始日期无效，已停止加载以保护原数据", it) }
         val duration = root.optInt("durationDays", 365).coerceIn(1, 3650)
+        val validCycle = cycle.filter { id -> shifts.any { it.id == id } }
+        val safeCycle = validCycle.ifEmpty { listOf(shifts.first().id) }
         return ScheduleData(
             shifts = shifts,
-            cycle = cycle.filter { id -> shifts.any { it.id == id } },
+            cycle = safeCycle,
             anchor = anchorDate,
             durationDays = duration,
             overrides = validOverrides(overrides, shifts, anchorDate, duration)
-        )
+        ).also { it.validate() }
     }
 }
