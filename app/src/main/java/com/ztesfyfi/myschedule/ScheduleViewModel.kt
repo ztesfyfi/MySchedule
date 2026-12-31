@@ -33,7 +33,8 @@ data class ScheduleUiState(
     val reminderSettings: ReminderSettings = ReminderSettings(),
     val dialog: ScheduleDialog? = null,
     val dialogShiftId: String? = null,
-    val pendingImport: String? = null
+    val pendingImport: String? = null,
+    val scheduleReadOnlyWarning: String? = null
 )
 
 @HiltViewModel
@@ -45,8 +46,19 @@ class ScheduleViewModel @Inject constructor(
 ) : ViewModel() {
     private val localState = MutableStateFlow(ScheduleUiState())
 
-    val state = combine(repository.data, displaySettingsRepository.settings, reminderRepository.settings, localState) { data, settings, reminder, local ->
-        local.copy(data = data, displaySettings = settings, reminderSettings = reminder)
+    val state = combine(
+        repository.data,
+        displaySettingsRepository.settings,
+        reminderRepository.settings,
+        localState,
+        repository.loadError
+    ) { data, settings, reminder, local, loadError ->
+        local.copy(
+            data = data,
+            displaySettings = settings,
+            reminderSettings = reminder,
+            scheduleReadOnlyWarning = loadError
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScheduleUiState())
 
     init {
