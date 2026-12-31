@@ -42,6 +42,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -134,6 +135,7 @@ object ReminderScheduler {
             try {
                 scheduleExactAlarms(context)
             } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
                 // Never report success after exact-alarm publication failed. Remove stale
                 // schedules where possible, then propagate so the caller can show the
                 // failure and coordinated mutations (such as shift deletion) can roll back.
