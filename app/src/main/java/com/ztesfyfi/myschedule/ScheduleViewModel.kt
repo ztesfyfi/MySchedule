@@ -181,7 +181,17 @@ class ScheduleViewModel @Inject constructor(
         localState.value = localState.value.copy(message = message)
     }
 
-    fun saveReminder(shiftId: String, config: ShiftReminderConfig) = viewModelScope.launch { reminderRepository.save(shiftId, config) }
+    fun saveReminder(shiftId: String, config: ShiftReminderConfig) = viewModelScope.launch {
+        runCatching { reminderRepository.save(shiftId, config) }
+            .onSuccess {
+                localState.value = localState.value.copy(message = "提醒设置已保存")
+            }
+            .onFailure {
+                localState.value = localState.value.copy(
+                    message = "提醒设置已保存，但后台提醒同步失败：${it.message ?: "请稍后重试"}"
+                )
+            }
+    }
 
     fun setDateFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setDateFontSize(value) }
     fun setLunarFontSize(value: Float) = viewModelScope.launch { displaySettingsRepository.setLunarFontSize(value) }
