@@ -154,7 +154,11 @@ internal fun CalendarScreen(
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val cellGap = 2.dp
-                    val cellHeight = (maxHeight - cellGap * 5) / 6
+                    val cellWidth = maxWidth / 7
+                    val responsiveDateFontSize = minOf(dateFontSize, (cellWidth.value * 0.38f).coerceIn(11f, dateFontSize))
+                    val responsiveLunarFontSize = minOf(lunarFontSize, (cellWidth.value * 0.22f).coerceIn(7f, lunarFontSize))
+                    val responsiveShiftFontSize = minOf(shiftFontSize, (cellWidth.value / 4.5f).coerceIn(7f, shiftFontSize))
+                    val cellHeight = ((maxHeight - cellGap * 5) / 6).coerceAtLeast(28.dp)
                     LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false, verticalArrangement = Arrangement.spacedBy(cellGap), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     items(cells) { date ->
                         Box(Modifier.height(cellHeight).padding(0.5.dp)) {
@@ -195,17 +199,21 @@ internal fun CalendarScreen(
                                     Box(Modifier.fillMaxWidth().weight(0.55f), contentAlignment = Alignment.BottomCenter) {
                                         val weekend = date.dayOfWeek.value == 6 || date.dayOfWeek.value == 7
                                         Text("${date.dayOfMonth}", fontWeight = if (date == today) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (weekend) Color(0xFFE34B4B) else MaterialTheme.colorScheme.onSurface,
-                                            fontSize = dateFontSize.sp, lineHeight = (dateFontSize * 1.1f).sp, maxLines = 1)
+                                            color = when {
+                                                date == selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                weekend -> Color(0xFFB42318)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
+                                            fontSize = responsiveDateFontSize.sp, lineHeight = (responsiveDateFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.20f), contentAlignment = Alignment.Center) {
                                         if (dayLabel.isNotEmpty()) Text(dayLabel, color = if (dayLabel == lunar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
-                                            fontSize = lunarFontSize.sp, lineHeight = (lunarFontSize * 1.1f).sp, maxLines = 1)
+                                            fontSize = responsiveLunarFontSize.sp, lineHeight = (responsiveLunarFontSize * 1.1f).sp, maxLines = 1)
                                     }
                                     Box(Modifier.fillMaxWidth().weight(0.25f).padding(horizontal = 1.dp, vertical = 1.dp)
                                         .background(shiftColor(shift), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                                        Text(shift.name, color = shiftContentColor(shiftColor(shift)), fontSize = shiftFontSize.sp,
-                                            lineHeight = (shiftFontSize * 1.1f).sp, maxLines = 2, textAlign = TextAlign.Center)
+                                        Text(shift.name, color = shiftContentColor(shiftColor(shift)), fontSize = responsiveShiftFontSize.sp,
+                                            lineHeight = (responsiveShiftFontSize * 1.1f).sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
