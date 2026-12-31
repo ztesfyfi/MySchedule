@@ -3,6 +3,7 @@ package com.ztesfyfi.myschedule.ui
 import android.widget.NumberPicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.verticalScroll
@@ -84,7 +86,15 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                     supportingText = { Text("1–20 个字符，不能包含逗号或换行") }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f).clickable { editingTime = "start" }) {
+                    Box(
+                        Modifier.weight(1f)
+                            .border(
+                                2.dp,
+                                if (editingTime == "start") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(4.dp)
+                            )
+                            .clickable { editingTime = "start" }
+                    ) {
                         OutlinedTextField(
                             value = start,
                             onValueChange = {},
@@ -96,16 +106,24 @@ internal fun ShiftEditorDialog(shift: Shift?, onDismiss: () -> Unit, onSave: (Sh
                             singleLine = true
                         )
                     }
-                    Box(Modifier.weight(1f).clickable {
-                        editingTime = "end"
-                        if (end.isBlank()) {
-                            end = start.ifBlank { "15:00" }.let { value ->
-                                runCatching { LocalTime.parse(value).plusHours(8) }
-                                    .getOrElse { LocalTime.of(15, 0) }
-                                    .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+                    Box(
+                        Modifier.weight(1f)
+                            .border(
+                                2.dp,
+                                if (editingTime == "end") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(4.dp)
+                            )
+                            .clickable {
+                                editingTime = "end"
+                                if (end.isBlank()) {
+                                    end = start.ifBlank { "15:00" }.let { value ->
+                                        runCatching { LocalTime.parse(value).plusHours(8) }
+                                            .getOrElse { LocalTime.of(15, 0) }
+                                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+                                    }
+                                }
                             }
-                        }
-                    }) {
+                    ) {
                         OutlinedTextField(
                             value = end,
                             onValueChange = {},
