@@ -155,9 +155,9 @@ internal fun CalendarScreen(
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val cellGap = 2.dp
                     val cellWidth = maxWidth / 7
-                    val responsiveDateFontSize = minOf(dateFontSize, (cellWidth.value * 0.38f).coerceIn(11f, dateFontSize))
-                    val responsiveLunarFontSize = minOf(lunarFontSize, (cellWidth.value * 0.22f).coerceIn(7f, lunarFontSize))
-                    val responsiveShiftFontSize = minOf(shiftFontSize, (cellWidth.value / 4.5f).coerceIn(7f, shiftFontSize))
+                    val responsiveDateFontSize = minOf(dateFontSize, (cellWidth.value * 0.38f).coerceAtLeast(11f).coerceAtMost(dateFontSize))
+                    val responsiveLunarFontSize = minOf(lunarFontSize, (cellWidth.value * 0.22f).coerceAtLeast(7f).coerceAtMost(lunarFontSize))
+                    val responsiveShiftFontSize = minOf(shiftFontSize, (cellWidth.value / 4.5f).coerceAtLeast(7f).coerceAtMost(shiftFontSize))
                     val cellHeight = ((maxHeight - cellGap * 5) / 6).coerceAtLeast(28.dp)
                     LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.fillMaxSize(), userScrollEnabled = false, verticalArrangement = Arrangement.spacedBy(cellGap), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     items(cells) { date ->
