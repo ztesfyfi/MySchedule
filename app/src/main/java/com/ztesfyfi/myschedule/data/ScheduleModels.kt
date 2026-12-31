@@ -59,7 +59,9 @@ data class ScheduleData(
             require((shift.start.isBlank() && shift.end.isBlank()) || (shift.start.isNotBlank() && shift.end.isNotBlank())) {
                 "班次开始和结束时间必须同时填写"
             }
-            require(runCatching { shift.durationMinutes }.isSuccess) { "班次时间格式无效" }
+            val duration = runCatching { shift.durationMinutes }
+                .getOrElse { throw IllegalArgumentException(it.message ?: "班次时间格式无效") }
+            require(duration == null || duration in 1..1439) { "班次开始和结束时间不能相同" }
         }
         require(cycle.all { id -> shifts.any { it.id == id } }) { "循环班表包含已删除班次" }
         require(overrides.all { (date, id) -> runCatching { LocalDate.parse(date) }.isSuccess && shiftById(id) != null }) { "单日调整包含无效日期或班次" }
