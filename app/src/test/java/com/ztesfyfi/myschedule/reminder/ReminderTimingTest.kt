@@ -153,4 +153,31 @@ class ReminderTimingTest {
         assertEquals("排班提醒（静音）", ReminderChannelPolicy.channelName(false, false))
     }
 
+    @Test
+    fun reminderScheduleReadPolicyAllowsOnlyTrulyEmptyStoreOrCurrentSchema() {
+        assertEquals(null, ReminderScheduleDataPolicy.payloadOrNull(null, null))
+        assertEquals(null, ReminderScheduleDataPolicy.payloadOrNull(0, null))
+        assertEquals("{}", ReminderScheduleDataPolicy.payloadOrNull(2, "{}"))
+    }
+
+    @Test
+    fun reminderScheduleReadPolicyRejectsUnsupportedSchemaAndMissingPayload() {
+        assertEquals(
+            true,
+            runCatching { ReminderScheduleDataPolicy.payloadOrNull(1, "{}") }.isFailure
+        )
+        assertEquals(
+            true,
+            runCatching { ReminderScheduleDataPolicy.payloadOrNull(2, null) }.isFailure
+        )
+        assertEquals(
+            true,
+            runCatching { ReminderScheduleDataPolicy.payloadOrNull(2, "  ") }.isFailure
+        )
+        assertEquals(
+            true,
+            runCatching { ReminderScheduleDataPolicy.payloadOrNull(null, "{}") }.isFailure
+        )
+    }
+
 }
