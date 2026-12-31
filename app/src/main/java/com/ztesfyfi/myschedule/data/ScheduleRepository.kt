@@ -19,28 +19,36 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
 
 internal suspend fun readScheduleSnapshot(context: Context): ScheduleData {
     val values = context.scheduleDataStore.data.first()
-    val schema = values[intPreferencesKey("schema_version")] ?: 0
-    if (schema != 2) return ScheduleData()
-    val payload = values[stringPreferencesKey("schedule_json")] ?: return ScheduleData()
-    return runCatching { ScheduleCodec.decode(payload) }.getOrDefault(ScheduleData())
+    val schema = values[intPreferencesKey("schema_version")]
+    val payload = values[stringPreferencesKey("schedule_json")]
+    if ((schema == null || schema == 0) && payload == null) return ScheduleData()
+    require(schema == 2) { "排班数据版本异常（" + (schema?.toString() ?: "缺失") + "），已停止读取以保护原数据" }
+    return ScheduleCodec.decode(requireNotNull(payload) { "排班数据内容缺失，已停止读取以保护原数据" })
 }
 private val schemaKey = intPreferencesKey("schema_version")
 private val payloadKey = stringPreferencesKey("schedule_json")
 
 class ScheduleRepository @Inject constructor(@ApplicationContext private val context: Context) {
     private val dataStore = context.scheduleDataStore
+    private val mutableLoadError = MutableStateFlow<String?>(null)
+    val loadError = mutableLoadError.asStateFlow()
 
     val data: Flow<ScheduleData> = dataStore.data
-        .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .onStart { migrateLegacyIfNeeded() }
         .map { prefs ->
-            runCatching { decode(prefs[schemaKey], prefs[payloadKey]) }.getOrDefault(ScheduleData())
+            decode(prefs[schemaKey], prefs[payloadKey]).also { mutableLoadError.value = null }
+        }
+        .catch { error ->
+            mutableLoadError.value = "排班数据读取失败，当前已进入只读保护：" + (error.message ?: "未知错误") + "。请勿清除应用数据，保留现有数据并联系反馈。"
+            emit(ScheduleData())
         }
         .distinctUntilChanged()
 
@@ -163,8 +171,10 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         current.copy(overrides = current.overrides - dates.map(LocalDate::toString).toSet())
     }
 
-    fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig> = emptyMap()): String =
-        ScheduleBackupCodec.encode(data, reminders.filterKeys { id -> data.shifts.any { it.id == id } })
+    fun export(data: ScheduleData, reminders: Map<String, ShiftReminderConfig> = emptyMap()): String {
+        check(mutableLoadError.value == null) { "排班数据读取异常，已禁止导出默认占位数据；请保留应用数据并联系反馈" }
+        return ScheduleBackupCodec.encode(data, reminders.filterKeys { id -> data.shifts.any { it.id == id } })
+    }
 
     internal suspend fun importBackup(json: String): ScheduleBackupContents {
         val imported = ScheduleBackupCodec.decode(json)
@@ -184,6 +194,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         rescheduleReminders: Boolean = true,
         block: (ScheduleData) -> ScheduleData
     ): ScheduleData {
+        check(mutableLoadError.value == null) { "排班数据异常，当前处于只读保护，不能修改或覆盖原数据" }
         migrateLegacyIfNeeded()
         var result: ScheduleData? = null
         dataStore.edit { prefs ->
@@ -208,8 +219,13 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
 
         fun decode(root: JSONObject): ScheduleData = ScheduleCodec.decode(root)
 
-        private fun decode(schema: Int?, payload: String?): ScheduleData =
-            if (schema == CURRENT_SCHEMA && payload != null) ScheduleCodec.decode(payload) else ScheduleData()
+        private fun decode(schema: Int?, payload: String?): ScheduleData {
+            if ((schema == null || schema == 0) && payload == null) return ScheduleData()
+            require(schema == CURRENT_SCHEMA) {
+                "排班数据版本异常（" + (schema?.toString() ?: "缺失") + "），当前版本无法安全读取"
+            }
+            return ScheduleCodec.decode(requireNotNull(payload) { "排班数据内容缺失" })
+        }
     }
 }
 
