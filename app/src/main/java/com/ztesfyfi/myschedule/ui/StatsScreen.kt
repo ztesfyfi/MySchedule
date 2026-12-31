@@ -85,6 +85,11 @@ internal fun StatsScreen(modifier: Modifier, data: ScheduleData, month: YearMont
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("本月工时", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(formatMinutes(workMinutes), style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "跨午夜班次的全部工时归入排班开始日期，不按自然日拆分。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text("较上月${if (deltaMinutes >= 0) "增加" else "减少"} ${formatMinutes(kotlin.math.abs(deltaMinutes))}",
                     color = if (deltaMinutes == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodyMedium)
