@@ -169,12 +169,16 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     internal suspend fun importBackup(json: String): ScheduleBackupContents {
         val imported = ScheduleBackupCodec.decode(json)
         val schedule = imported.schedule.validateAndGet()
-        // Restore the schedule without scheduling against the previous device's reminder settings.
-        // ReminderRepository.replaceAll() applies the imported settings and schedules once afterwards.
-        transform(rescheduleReminders = false) { schedule }
         val validIds = schedule.shifts.map { it.id }.toSet()
-        return imported.copy(reminders = imported.reminders.filterKeys { it in validIds })
+        return imported.copy(
+            schedule = schedule,
+            reminders = imported.reminders.filterKeys { it in validIds }
+        )
     }
+
+    /** Replaces schedule data without touching reminder settings; used by coordinated restore/rollback. */
+    internal suspend fun replaceSchedule(data: ScheduleData): ScheduleData =
+        transform(rescheduleReminders = false) { data.validateAndGet() }
 
     private suspend fun transform(
         rescheduleReminders: Boolean = true,
