@@ -87,6 +87,18 @@ internal object ReminderChannelPolicy {
     }
 }
 
+internal object ReminderScheduleDataPolicy {
+    fun payloadOrNull(schema: Int?, payload: String?): String? {
+        if ((schema == null || schema == 0) && payload == null) return null
+        check(schema == CURRENT_SCHEDULE_SCHEMA) {
+            "排班数据版本异常（${schema?.toString() ?: "缺失"}），提醒调度已停止以保护原数据"
+        }
+        return requireNotNull(payload?.takeIf { it.isNotBlank() }) {
+            "排班数据内容缺失，提醒调度已停止以保护原数据"
+        }
+    }
+}
+
 object ReminderScheduler {
     private const val UNIQUE_WORK = "myschedule_upcoming_shift_reminder"
     private const val LEGACY_UNIQUE_WORK = "myschedule_daily_shift_reminder"
@@ -467,15 +479,10 @@ object ReminderScheduler {
 
     private suspend fun readSchedule(context: Context): ScheduleData? {
         val values = context.scheduleDataStore.data.first()
-        val schema = values[intPreferencesKey("schema_version")]
-        val payload = values[stringPreferencesKey("schedule_json")]
-        if ((schema == null || schema == 0) && payload == null) return null
-        check(schema == CURRENT_SCHEDULE_SCHEMA) {
-            "排班数据版本异常（${schema?.toString() ?: "缺失"}），提醒调度已停止以保护原数据"
-        }
-        val storedPayload = requireNotNull(payload?.takeIf { it.isNotBlank() }) {
-            "排班数据内容缺失，提醒调度已停止以保护原数据"
-        }
+        val storedPayload = ReminderScheduleDataPolicy.payloadOrNull(
+            values[intPreferencesKey("schema_version")],
+            values[stringPreferencesKey("schedule_json")]
+        ) ?: return null
         return ScheduleCodec.decode(storedPayload)
     }
 
