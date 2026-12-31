@@ -133,7 +133,7 @@ object ReminderScheduler {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
             try {
                 scheduleExactAlarms(context)
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 // Never report success after exact-alarm publication failed. Remove stale
                 // schedules where possible, then propagate so the caller can show the
                 // failure and coordinated mutations (such as shift deletion) can roll back.
