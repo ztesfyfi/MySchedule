@@ -77,38 +77,14 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
                 migratedLegacyPreferences = true
                 return@edit
             }
-            val oldNames = legacy.getString("shifts", "休息,早班,中班,夜班,出夜")
-                .orEmpty().split(",").map(String::trim).filter(String::isNotEmpty).distinct()
-            val names = oldNames.ifEmpty { listOf("休息") }
-            val oldColors = runCatching {
-                legacy.getString("shiftColors", "{}")!!.let(::JSONObject).let { obj ->
-                    obj.keys().asSequence().associateWith { obj.getLong(it) }
-                }
-            }.getOrDefault(emptyMap())
-            val defaults = listOf(
-                Triple("休息", "", ""), Triple("早班", "07:00", "15:00"),
-                Triple("中班", "15:00", "22:00"), Triple("夜班", "22:00", "07:00"), Triple("出夜", "", "")
+            val migrated = LegacyScheduleMigrator.migrate(
+                shiftsCsv = legacy.getString("shifts", "休息,早班,中班,夜班,出夜"),
+                cycleCsv = legacy.getString("cycle", ""),
+                shiftColorsJson = legacy.getString("shiftColors", "{}"),
+                overridesJson = legacy.getString("overrides", "{}"),
+                anchorText = legacy.getString("anchor", null),
+                durationDays = legacy.getInt("cycleDaysLimit", 365)
             )
-            val shifts = names.map { name ->
-                val time = defaults.firstOrNull { it.first == name }
-                Shift(stableId(name), name, time?.second.orEmpty(), time?.third.orEmpty(), oldColors[name] ?: 0xFF777777)
-            }
-            val oldCycle = legacy.getString("cycle", "").orEmpty().split(",").map(String::trim)
-                .filter { it in names }.map(::stableId)
-            val overrides = runCatching {
-                legacy.getString("overrides", "{}")!!.let(::JSONObject).let { obj ->
-                    obj.keys().asSequence().associateWith { date -> obj.getString(date) }
-                        .let { legacyOverridesForNames(names, it) }
-                }
-            }.getOrDefault(emptyMap())
-            val migrated = ScheduleData(
-                shifts = shifts,
-                cycle = oldCycle,
-                anchor = runCatching { LocalDate.parse(legacy.getString("anchor", null)) }
-                    .getOrDefault(LocalDate.now()),
-                durationDays = legacy.getInt("cycleDaysLimit", 365).coerceIn(1, 3650),
-                overrides = overrides
-            ).validateAndGet()
             prefs[schemaKey] = CURRENT_SCHEMA
             prefs[payloadKey] = encode(migrated)
             migratedLegacyPreferences = true
