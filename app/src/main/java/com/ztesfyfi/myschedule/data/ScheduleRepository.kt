@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
+internal const val CURRENT_SCHEDULE_SCHEMA = 2
 internal val Context.scheduleDataStore by preferencesDataStore(name = "schedule_v2")
 
 internal suspend fun readScheduleSnapshot(context: Context): ScheduleData {
@@ -219,7 +220,7 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
     }
 
     companion object {
-        private const val CURRENT_SCHEMA = 2
+        private const val CURRENT_SCHEMA = CURRENT_SCHEDULE_SCHEMA
 
         private fun stableId(name: String): String = ScheduleCodec.stableId(name)
 
