@@ -26,6 +26,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +58,22 @@ internal fun ReminderScreen(
     onSave: (String, ShiftReminderConfig) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permissionRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionRefresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notificationGranted = remember(permissionRefresh) {
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+    val exactAlarmGranted = remember(permissionRefresh) {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ReminderScheduler.canUseExactAlarms(context)
+    }
     var pendingSave by remember { mutableStateOf<Pair<String, ShiftReminderConfig>?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pendingSave?.let { (id, config) ->
@@ -78,19 +102,48 @@ internal fun ReminderScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("排班提醒", style = MaterialTheme.typography.headlineSmall)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !ReminderScheduler.canUseExactAlarms(context)) {
+        if (Build.VERSION.SDK_INT >= 33) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("尚未授予精确闹钟权限", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "开启后，系统可在 App 退到后台或手机休眠时按设定时间触发提醒。未授权时将使用系统后台任务，提醒可能延迟。",
+                        if (notificationGranted) "通知权限已开启" else "通知权限未开启",
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (notificationGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        if (notificationGranted) "系统允许显示排班提醒通知。"
+                        else "未授权时，即使提醒已到时间，系统也不会显示通知。请授予通知权限。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(onClick = {
-                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
-                        runCatching { context.startActivity(intent) }
-                    }) { Text("开启精确闹钟权限") }
+                    if (!notificationGranted) {
+                        Button(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                            Text("授予通知权限")
+                        }
+                    }
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (exactAlarmGranted) "精确闹钟权限已开启" else "精确闹钟权限未开启",
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (exactAlarmGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        if (exactAlarmGranted) "系统可按设定时间安排精确提醒。"
+                        else "未授权时将使用系统后台任务，提醒可能延迟；开启后可提高触发准时性。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!exactAlarmGranted) {
+                        Button(onClick = {
+                            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+                            runCatching { context.startActivity(intent) }
+                        }) { Text("开启精确闹钟权限") }
+                    }
                 }
             }
         }
