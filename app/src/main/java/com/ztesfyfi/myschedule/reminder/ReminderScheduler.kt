@@ -131,11 +131,20 @@ object ReminderScheduler {
         }
         if (canUseExactAlarms(context)) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
-            runCatching { scheduleExactAlarms(context) }.onFailure {
-                // A corrupt/unsupported schedule must never leave previously scheduled
-                // alarms firing against stale shift data.
-                cancelExactAlarms(context)
-                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+            try {
+                scheduleExactAlarms(context)
+            } catch (failure: Throwable) {
+                // Never report success after exact-alarm publication failed. Remove stale
+                // schedules where possible, then propagate so the caller can show the
+                // failure and coordinated mutations (such as shift deletion) can roll back.
+                runCatching { cancelExactAlarms(context) }
+                    .onFailure(failure::addSuppressed)
+                runCatching { WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK) }
+                    .onFailure(failure::addSuppressed)
+                throw IllegalStateException(
+                    "精确闹钟同步失败；已尝试清理旧提醒，请重试",
+                    failure
+                )
             }
         } else {
             cancelExactAlarms(context)
