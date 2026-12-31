@@ -51,8 +51,14 @@ class ScheduleRepository @Inject constructor(@ApplicationContext private val con
         .distinctUntilChanged()
 
     suspend fun refreshWidget() {
-        migrateLegacyIfNeeded()
-        runCatching { ScheduleWidgetUpdater.update(context) }
+        if (mutableLoadError.value != null) return
+        runCatching {
+            migrateLegacyIfNeeded()
+            ScheduleWidgetUpdater.update(context)
+        }.onFailure { error ->
+            mutableLoadError.value = "排班数据读取失败，当前已进入只读保护：" +
+                (error.message ?: "未知错误") + "。请勿清除应用数据，保留现有数据并联系反馈。"
+        }
     }
 
     private suspend fun migrateLegacyIfNeeded() {
