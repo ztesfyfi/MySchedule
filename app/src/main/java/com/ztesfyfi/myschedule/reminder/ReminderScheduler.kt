@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -72,6 +73,19 @@ internal object ReminderEventTime {
     }
 }
 
+/** A bounded set of channels prevents one channel being created for every shift ID. */
+internal object ReminderChannelPolicy {
+    fun channelId(soundEnabled: Boolean, vibrationEnabled: Boolean): String =
+        "shift_reminders_v2_s${if (soundEnabled) 1 else 0}_v${if (vibrationEnabled) 1 else 0}"
+
+    fun channelName(soundEnabled: Boolean, vibrationEnabled: Boolean): String = when {
+        soundEnabled && vibrationEnabled -> "排班提醒（声音和震动）"
+        soundEnabled -> "排班提醒（声音）"
+        vibrationEnabled -> "排班提醒（震动）"
+        else -> "排班提醒（静音）"
+    }
+}
+
 object ReminderScheduler {
     private const val UNIQUE_WORK = "myschedule_upcoming_shift_reminder"
     private const val LEGACY_UNIQUE_WORK = "myschedule_daily_shift_reminder"
@@ -104,7 +118,12 @@ object ReminderScheduler {
         }
         if (canUseExactAlarms(context)) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
-            scheduleExactAlarms(context)
+            runCatching { scheduleExactAlarms(context) }.onFailure {
+                // A corrupt/unsupported schedule must never leave previously scheduled
+                // alarms firing against stale shift data.
+                cancelExactAlarms(context)
+                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+            }
         } else {
             cancelExactAlarms(context)
             enqueueFallback(context, ExistingWorkPolicy.REPLACE)
@@ -446,10 +465,17 @@ object ReminderScheduler {
     }
 
     private suspend fun readSchedule(context: Context): ScheduleData? {
-        val payload = context.scheduleDataStore.data.first()[stringPreferencesKey("schedule_json")]
-        return payload?.takeIf { it.isNotBlank() }?.let {
-            runCatching { ScheduleCodec.decode(JSONObject(it)) }.getOrNull()
+        val values = context.scheduleDataStore.data.first()
+        val schema = values[intPreferencesKey("schema_version")]
+        val payload = values[stringPreferencesKey("schedule_json")]
+        if ((schema == null || schema == 0) && payload == null) return null
+        check(schema == 2) {
+            "排班数据版本异常（${schema?.toString() ?: "缺失"}），提醒调度已停止以保护原数据"
         }
+        val storedPayload = requireNotNull(payload?.takeIf(String::isNotBlank)) {
+            "排班数据内容缺失，提醒调度已停止以保护原数据"
+        }
+        return ScheduleCodec.decode(storedPayload)
     }
 
     internal suspend fun showReminder(
@@ -473,7 +499,7 @@ object ReminderScheduler {
             else ReminderEventTime.endAt(date, start, shift.endTime ?: return false)
         val label = if (eventType == "start") "上班" else "下班"
         val lead = if (minutesBefore == 0) "到达${label}时间" else "${label}前 $minutesBefore 分钟"
-        val channelId = "shift_reminders_${shiftId}_${if (config.soundEnabled) 1 else 0}_${if (config.vibrationEnabled) 1 else 0}"
+        val channelId = ReminderChannelPolicy.channelId(config.soundEnabled, config.vibrationEnabled)
         createChannel(context, channelId, config.soundEnabled, config.vibrationEnabled)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -513,7 +539,11 @@ object ReminderScheduler {
     private fun createChannel(context: Context, id: String, soundEnabled: Boolean, vibrationEnabled: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            val channel = NotificationChannel(id, "排班提醒", NotificationManager.IMPORTANCE_DEFAULT)
+            val channel = NotificationChannel(
+                id,
+                ReminderChannelPolicy.channelName(soundEnabled, vibrationEnabled),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
             val audio = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
             channel.setSound(
                 if (soundEnabled) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) else null,
