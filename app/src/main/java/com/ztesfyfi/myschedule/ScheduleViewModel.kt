@@ -79,7 +79,7 @@ class ScheduleViewModel @Inject constructor(
                     reminderRepository.retainShiftIds(updated.shifts.map { it.id }.toSet())
                 } catch (failure: Throwable) {
                     val rollbackErrors = mutableListOf<Throwable>()
-                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure(rollbackErrors::add)
+                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure { rollbackErrors.add(it) }
                     runCatching {
                         reminderRepository.replaceAll(
                             oldReminders.byShift,
@@ -87,7 +87,7 @@ class ScheduleViewModel @Inject constructor(
                             oldReminders.legacyEnabled,
                             oldReminders.legacyMinutesBefore
                         )
-                    }.onFailure(rollbackErrors::add)
+                    }.onFailure { rollbackErrors.add(it) }
                     if (rollbackErrors.isNotEmpty()) {
                         throw IllegalStateException(
                             "提醒清理失败，且数据回滚未完全成功；请立即导出备份并检查提醒设置",
@@ -125,7 +125,7 @@ class ScheduleViewModel @Inject constructor(
                     )
                 } catch (failure: Throwable) {
                     val rollbackErrors = mutableListOf<Throwable>()
-                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure(rollbackErrors::add)
+                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure { rollbackErrors.add(it) }
                     runCatching {
                         reminderRepository.replaceAll(
                             oldReminders.byShift,
@@ -133,7 +133,7 @@ class ScheduleViewModel @Inject constructor(
                             oldReminders.legacyEnabled,
                             oldReminders.legacyMinutesBefore
                         )
-                    }.onFailure(rollbackErrors::add)
+                    }.onFailure { rollbackErrors.add(it) }
                     if (rollbackErrors.isNotEmpty()) {
                         throw IllegalStateException(
                             "备份导入失败，且数据回滚未完全成功；请立即导出当前数据并检查班次及提醒",
