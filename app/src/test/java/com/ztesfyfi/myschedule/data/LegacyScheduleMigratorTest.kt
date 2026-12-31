@@ -37,7 +37,7 @@ class LegacyScheduleMigratorTest {
             durationDays = 9000
         )
 
-        assertEquals(listOf("休息"), migrated.shifts.map { it.name })
+        assertEquals(listOf("休息", "早班", "中班", "夜班", "出夜"), migrated.shifts.map { it.name })
         assertEquals(listOf(ScheduleCodec.stableId("休息")), migrated.cycle)
         assertEquals(LocalDate.now(), migrated.anchor)
         assertEquals(3650, migrated.durationDays)
