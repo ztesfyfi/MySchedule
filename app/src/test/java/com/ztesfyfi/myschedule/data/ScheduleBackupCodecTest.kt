@@ -65,4 +65,45 @@ class ScheduleBackupCodecTest {
         assertEquals(original, decoded.schedule)
         assertEquals(reminders(), decoded.reminders)
     }
+    @Test(expected = IllegalArgumentException::class)
+    fun futureBackupVersionIsRejected() {
+        val unsupported = JSONObject()
+            .put("format", "myschedule")
+            .put("version", 3)
+            .put("data", JSONObject(ScheduleCodec.encode(sample())))
+            .toString()
+        ScheduleBackupCodec.decode(unsupported)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun missingBackupVersionIsRejected() {
+        val missingVersion = JSONObject()
+            .put("format", "myschedule")
+            .put("data", JSONObject(ScheduleCodec.encode(sample())))
+            .toString()
+        ScheduleBackupCodec.decode(missingVersion)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun fractionalBackupVersionIsRejected() {
+        val invalidVersion = JSONObject()
+            .put("format", "myschedule")
+            .put("version", 2.5)
+            .put("data", JSONObject(ScheduleCodec.encode(sample())))
+            .toString()
+        ScheduleBackupCodec.decode(invalidVersion)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun malformedReminderSectionIsRejected() {
+        val invalidReminderData = JSONObject(ScheduleCodec.encode(sample()))
+            .put("reminders", "not-an-object")
+        val invalidBackup = JSONObject()
+            .put("format", "myschedule")
+            .put("version", 2)
+            .put("data", invalidReminderData)
+            .toString()
+        ScheduleBackupCodec.decode(invalidBackup)
+    }
+
 }
