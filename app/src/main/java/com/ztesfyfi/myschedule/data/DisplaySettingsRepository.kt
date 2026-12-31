@@ -45,6 +45,12 @@ class DisplaySettingsRepository @Inject constructor(
             if (LUNAR_FONT !in values && legacy.contains("lunar_font_size")) values[LUNAR_FONT] = legacy.getFloat("lunar_font_size", 10f)
             if (SHIFT_FONT !in values && legacy.contains("shift_font_size")) values[SHIFT_FONT] = legacy.getFloat("shift_font_size", 10f)
         }
+        // The DataStore edit above must finish before deleting the old preference keys.
+        context.getSharedPreferences("display_settings", Context.MODE_PRIVATE).edit()
+            .remove("date_font_size")
+            .remove("lunar_font_size")
+            .remove("shift_font_size")
+            .commit()
     }.map { values ->
         DisplaySettings(
             dateFontSize = values[DATE_FONT] ?: 25f,
