@@ -6,7 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Card
+import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -30,6 +34,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ztesfyfi.myschedule.reminder.ReminderScheduler
@@ -153,7 +158,24 @@ private fun ScheduleApp() {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { ScheduleTopBar(tab, onCycle = { vm.showDialog(ScheduleDialog.CYCLE) }, onEdit = { vm.showDialog(ScheduleDialog.DAY_ADJUST) }) },
+        topBar = {
+            Column {
+                ScheduleTopBar(
+                    tab,
+                    onCycle = { if (state.scheduleReadOnlyWarning == null) vm.showDialog(ScheduleDialog.CYCLE) },
+                    onEdit = { if (state.scheduleReadOnlyWarning == null) vm.showDialog(ScheduleDialog.DAY_ADJUST) }
+                )
+                state.scheduleReadOnlyWarning?.let { warning ->
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text(
+                            warning,
+                            modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        },
         bottomBar = {
             ScheduleNavigationBar(tab) { tab = it }
         }
