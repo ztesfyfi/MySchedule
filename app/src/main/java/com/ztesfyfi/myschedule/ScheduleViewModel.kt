@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 enum class ScheduleDialog { CYCLE, DAY_ADJUST, ADD_SHIFT, EDIT_SHIFT, DELETE_SHIFT, IMPORT_CONFIRM }
 
@@ -66,7 +68,17 @@ class ScheduleViewModel @Inject constructor(
     init {
         viewModelScope.launch { localState.value = localState.value.copy(lunarDates = lunar.load()) }
         viewModelScope.launch { repository.refreshWidget() }
-        viewModelScope.launch { reminderRepository.rescheduleOnStartup() }
+        viewModelScope.launch {
+            try {
+                reminderRepository.rescheduleOnStartup()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                localState.value = localState.value.copy(
+                    message = "后台提醒同步失败：${failure.message ?: "请稍后重试"}"
+                )
+            }
+        }
     }
 
     fun syncLunar(month: YearMonth) {
@@ -87,21 +99,15 @@ class ScheduleViewModel @Inject constructor(
         viewModelScope.launch {
             val oldSchedule = repository.data.first()
             val oldReminders = reminderRepository.settings.first()
-            runCatching {
+            try {
                 val updated = repository.deleteShift(id, replacementId)
                 try {
                     reminderRepository.retainShiftIds(updated.shifts.map { it.id }.toSet())
-                } catch (failure: Throwable) {
-                    val rollbackErrors = mutableListOf<Throwable>()
-                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure { rollbackErrors.add(it) }
-                    runCatching {
-                        reminderRepository.replaceAll(
-                            oldReminders.byShift,
-                            oldSchedule.shifts.map { it.id }.toSet(),
-                            oldReminders.legacyEnabled,
-                            oldReminders.legacyMinutesBefore
-                        )
-                    }.onFailure { rollbackErrors.add(it) }
+                } catch (failure: CancellationException) {
+                    rollbackScheduleAndReminders(oldSchedule, oldReminders).forEach(failure::addSuppressed)
+                    throw failure
+                } catch (failure: Exception) {
+                    val rollbackErrors = rollbackScheduleAndReminders(oldSchedule, oldReminders)
                     if (rollbackErrors.isNotEmpty()) {
                         throw IllegalStateException(
                             "提醒清理失败，且数据回滚未完全成功；请立即导出备份并检查提醒设置",
@@ -110,10 +116,11 @@ class ScheduleViewModel @Inject constructor(
                     }
                     throw IllegalStateException("提醒清理失败，已恢复原班次和提醒配置", failure)
                 }
-            }.onSuccess {
                 localState.value = localState.value.copy(message = "班次已删除，相关提醒配置已清理")
-            }.onFailure {
-                localState.value = localState.value.copy(message = it.message ?: "删除班次失败")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                localState.value = localState.value.copy(message = failure.message ?: "删除班次失败")
             }
         }
     }
@@ -129,7 +136,7 @@ class ScheduleViewModel @Inject constructor(
         viewModelScope.launch {
             val oldSchedule = repository.data.first()
             val oldReminders = reminderRepository.settings.first()
-            runCatching {
+            try {
                 val imported = repository.importBackup(json)
                 try {
                     repository.replaceSchedule(imported.schedule)
@@ -137,17 +144,11 @@ class ScheduleViewModel @Inject constructor(
                         imported.reminders,
                         imported.schedule.shifts.map { it.id }.toSet()
                     )
-                } catch (failure: Throwable) {
-                    val rollbackErrors = mutableListOf<Throwable>()
-                    runCatching { repository.replaceSchedule(oldSchedule) }.onFailure { rollbackErrors.add(it) }
-                    runCatching {
-                        reminderRepository.replaceAll(
-                            oldReminders.byShift,
-                            oldSchedule.shifts.map { it.id }.toSet(),
-                            oldReminders.legacyEnabled,
-                            oldReminders.legacyMinutesBefore
-                        )
-                    }.onFailure { rollbackErrors.add(it) }
+                } catch (failure: CancellationException) {
+                    rollbackScheduleAndReminders(oldSchedule, oldReminders).forEach(failure::addSuppressed)
+                    throw failure
+                } catch (failure: Exception) {
+                    val rollbackErrors = rollbackScheduleAndReminders(oldSchedule, oldReminders)
                     if (rollbackErrors.isNotEmpty()) {
                         throw IllegalStateException(
                             "备份导入失败，且数据回滚未完全成功；请立即导出当前数据并检查班次及提醒",
@@ -156,12 +157,36 @@ class ScheduleViewModel @Inject constructor(
                     }
                     throw IllegalStateException("备份导入失败，已恢复原排班和提醒配置", failure)
                 }
-            }.onSuccess {
                 localState.value = localState.value.copy(message = "备份恢复成功（含班次提醒配置）")
-            }.onFailure {
-                localState.value = localState.value.copy(message = it.message ?: "备份恢复失败")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                localState.value = localState.value.copy(message = failure.message ?: "备份恢复失败")
             }
         }
+    }
+
+    private suspend fun rollbackScheduleAndReminders(
+        schedule: ScheduleData,
+        reminders: ReminderSettings
+    ): List<Throwable> = withContext(NonCancellable) {
+        val errors = mutableListOf<Throwable>()
+        try {
+            repository.replaceSchedule(schedule)
+        } catch (failure: Throwable) {
+            errors.add(failure)
+        }
+        try {
+            reminderRepository.replaceAll(
+                reminders.byShift,
+                schedule.shifts.map { it.id }.toSet(),
+                reminders.legacyEnabled,
+                reminders.legacyMinutesBefore
+            )
+        } catch (failure: Throwable) {
+            errors.add(failure)
+        }
+        errors
     }
 
     fun showDialog(dialog: ScheduleDialog, shiftId: String? = null) {
@@ -210,10 +235,13 @@ class ScheduleViewModel @Inject constructor(
 
     private fun action(successMessage: String = "已保存", block: suspend () -> ScheduleData) {
         viewModelScope.launch {
-            runCatching { block() }.onSuccess {
+            try {
+                block()
                 localState.value = localState.value.copy(message = successMessage)
-            }.onFailure {
-                localState.value = localState.value.copy(message = it.message ?: "操作失败，请重试")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                localState.value = localState.value.copy(message = failure.message ?: "操作失败，请重试")
             }
         }
     }
